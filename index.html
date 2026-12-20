@@ -58,7 +58,22 @@ h1{margin:0;font-size:clamp(34px,9vmin,60px);line-height:1.1;font-weight:800}
 #binds button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;padding:0 14px;font-weight:600}
 #binds button.wait{background:var(--hot)}
 #vrx{position:fixed;top:0;left:50%;transform:translateX(-50%);width:48px;height:44px;background:#0009;border-radius:0 0 12px 12px;font-size:20px;z-index:2}
-#set{align-content:start}
+#set,#lob{align-content:start}
+input{font:inherit;user-select:text;-webkit-user-select:text}
+.panel button:disabled{opacity:.45}
+#lob input{height:52px;border-radius:12px;border:2px solid #4b6676;background:#0c1a24;color:#fff;padding:0 14px;text-align:center;width:min(80vw,320px)}
+#enter,#inroom{display:grid;justify-items:center;gap:12px}
+#cols{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:440px}
+#cols button{width:auto;min-height:44px;padding:0 12px 0 8px;display:flex;align-items:center;gap:7px;font-weight:600}
+#cols button[aria-pressed=true]{background:#f3fbff;color:#04121a}
+#cols i,.plist i{width:24px;height:24px;border-radius:50%;border:2px solid #8fa9b8;flex:none}
+.plist{display:grid;gap:6px;width:min(86vw,420px)}
+.plist div{display:flex;align-items:center;gap:10px;background:#12242f;border-radius:10px;padding:8px 12px;text-align:left}
+.plist b{flex:1;overflow-wrap:anywhere}.plist span{font-size:14px;opacity:.85}
+#code{font-size:52px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+#qr{width:150px;background:#fff;border-radius:10px;overflow:hidden}#qr svg{display:block;width:100%;height:auto}
+.codebox{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:18px}.codebox>div:last-child{display:grid;gap:8px;justify-items:center}
+#lmsg{color:#ffb3c5;font-weight:600}
 @media(min-height:431px) and (orientation:landscape),(max-height:430px){#menu .row button{width:min(40vw,290px)}}
 @media(max-height:430px){.panel{align-content:start;gap:8px}h1{font-size:32px}}
 @media(prefers-reduced-motion:reduce){#gun.kick{animation:none}}
@@ -90,11 +105,32 @@ h1{margin:0;font-size:clamp(34px,9vmin,60px);line-height:1.1;font-weight:800}
   <p id="diag"></p>
   <div class="seg"><button id="m2d" aria-pressed="true">ຈໍປົກກະຕິ</button><button id="mvr" aria-pressed="false">ແວ່ນ VR</button></div>
   <div class="row">
-    <button class="go" id="play">ຫຼິ້ນດ້ວຍກ້ອງ</button>
+    <button class="go" id="multi">ຫຼິ້ນຫຼາຍຄົນ</button>
+    <button id="play">ຝຶກດ້ວຍກ້ອງ (ຄົນດຽວ)</button>
     <button id="demo">ຝຶກກັບຫຸ່ນຍົນ (ບໍ່ໃຊ້ກ້ອງ)</button>
     <button id="cfg">ຕັ້ງຄ່າ VR ແລະ ຣີໂມດ</button>
   </div>
   <p class="safe">ຫຼິ້ນໃນບ່ອນປອດໄພ ຫ່າງຈາກຂັ້ນໄດ ແລະ ຖະໜົນ. ວິດີໂອຖືກປະມວນຜົນໃນເຄື່ອງ ບໍ່ຖືກສົ່ງອອກ.</p>
+</div>
+
+<div id="lob" class="panel" hidden>
+  <h1>ຫຼິ້ນຫຼາຍຄົນ</h1>
+  <p id="lmsg" role="alert"></p>
+  <div id="inroom" hidden>
+    <div class="codebox"><div id="qr"></div><div><span>ລະຫັດຫ້ອງ</span><div id="code"></div><button id="share" style="width:170px">ສົ່ງລິ້ງໃຫ້ໝູ່</button></div></div>
+    <div id="plist" class="plist"></div>
+    <button class="go" id="start">ເລີ່ມເກມ</button>
+    <button class="go" id="rdy">ຂ້ອຍພ້ອມ</button>
+  </div>
+  <p id="cnote">ສີເສື້ອທີ່ທ່ານໃສ່ (ຈຳເປັນເມື່ອຫຼິ້ນ 3 ຄົນຂຶ້ນໄປ)</p>
+  <div id="cols"></div>
+  <div id="enter">
+    <input id="nick" maxlength="14" placeholder="ຊື່ຂອງທ່ານ" aria-label="ຊື່ຂອງທ່ານ" autocomplete="off">
+    <button class="go" id="make">ສ້າງຫ້ອງໃໝ່</button>
+    <input id="num" inputmode="numeric" maxlength="5" placeholder="ລະຫັດຫ້ອງ 5 ຕົວເລກ" aria-label="ລະຫັດຫ້ອງ" autocomplete="off">
+    <button id="join">ເຂົ້າຫ້ອງ</button>
+  </div>
+  <button id="lback">ອອກ</button>
 </div>
 
 <div id="ready" class="panel" hidden>
@@ -118,9 +154,11 @@ h1{margin:0;font-size:clamp(34px,9vmin,60px);line-height:1.1;font-weight:800}
 <button id="vrx" aria-label="ອອກຈາກ VR" hidden>×</button>
 
 <div id="end" class="panel" hidden>
-  <h1>ຊະນະແລ້ວ!</h1>
+  <h1 id="endh">ຊະນະແລ້ວ!</h1>
   <p id="stats"></p>
+  <div id="score" class="plist"></div>
   <button class="go" id="again">ຫຼິ້ນອີກ</button>
+  <button id="back" hidden>ກັບໄປຫ້ອງ</button>
   <button id="home">ກັບໜ້າຫຼັກ</button>
 </div>
 
@@ -146,7 +184,7 @@ let beams = [], pops = [], vr = false, wonAt = 0, dwell = 0, yaw0 = null, text =
 
 // ===== ການຕັ້ງຄ່າ VR ແລະ ຣີໂມດ (ຈື່ໄວ້ໃນເຄື່ອງ) =====
 const ACTIONS = { fire: "ຍິງ", reload: "ໂຫຼດລູກ", next: "ປ່ຽນປືນ", aim: "ເລັງ" };
-let opt = { vr: false, view: 100, ipd: 0, auto: false, keys: {
+let opt = { vr: false, name: "", color: "red", view: 100, ipd: 0, auto: false, keys: {
   fire: ["Enter", "Space", "pad0", "pad5", "pad7"], reload: ["KeyR", "pad2"],
   next: ["KeyN", "ArrowRight", "pad3", "axis0+"], aim: ["KeyA", "pad1", "pad6"] } };
 try { opt = { ...opt, ...JSON.parse(localStorage.getItem("lasertag") || "{}") }; } catch {}
@@ -408,7 +446,7 @@ const onTarget = () => { const [w, h] = source(); return hitTest(w / 2, h / 2); 
 // ===== ຍິງ, ໂຫຼດລູກ, ປ່ຽນປືນ =====
 function shoot() {
   const gun = GUNS[cur], now = performance.now();
-  if (!playing || reloadStart || now - lastShot < gun.rate) return;
+  if (!playing || reloadStart || now - lastShot < gun.rate || multi && (now < goAt || hp <= 0)) return;
   if (ammo[cur] <= 0) { holding = false; tone(200, 120, .06, "square", .1); return reload(); }
   lastShot = now; ammo[cur]--; shots++;
   tone(gun.pitch, 80, cur == 2 ? .4 : .14);
@@ -416,13 +454,16 @@ function shoot() {
   $("gun").classList.remove("kick"); void $("gun").offsetWidth; $("gun").classList.add("kick");
   beams.push({ t: now, color: gun.color });
   const part = onTarget();
-  if (part) {
+  if (part && multi) {
+    dwell = now;
+    const to = target();
+    if (to) send({ t: "shoot", gun: cur, to, head: part == "head" });
+  } else if (part) {
     dwell = now;
     const d = gun.dmg * (part == "head" ? HEAD_MULT : 1);
     hits++; hp = Math.max(0, hp - d);
     pops.push({ t: now, text: "-" + d, head: part == "head", dx: (Math.random() - .5) * 60 });
     tone(1400, 1900, .08, "triangle", .2, .03);
-    // ຂັ້ນຕໍ່ໄປ (ຫຼາຍຄົນ): ສົ່ງ { gun: cur, part } ໄປ server ບ່ອນນີ້
     if (hp <= 0) return win();
   }
   ui();
@@ -451,7 +492,7 @@ function setAim(on) {
 }
 function say(t) { text = t; if ($("msg").textContent != t) $("msg").textContent = t; }
 function ui() {
-  $("hpt").textContent = `ຄູ່ຕໍ່ສູ້ ${hp}`;
+  $("hpt").textContent = multi ? `ເລືອດຂອງທ່ານ ${hp}` : `ຄູ່ຕໍ່ສູ້ ${hp}`;
   $("hpb").style.width = hp / MAX_HP * 100 + "%";
   $("ammo").innerHTML = `${ammo[cur]}<small> / ${GUNS[cur].mag}</small>`;
   [...$("guns").children].forEach((b, i) => b.setAttribute("aria-pressed", i == cur));
@@ -461,7 +502,7 @@ function ui() {
 function begin() {
   hp = MAX_HP; ammo = GUNS.map(x => x.mag); shots = hits = 0; t0 = performance.now();
   reloadStart = 0; holding = false; beams = []; pops = []; pan = 0; lastShot = 0;
-  $("menu").hidden = $("end").hidden = $("ready").hidden = true;
+  $("menu").hidden = $("end").hidden = $("ready").hidden = $("lob").hidden = true;
   $("hud").hidden = vr; $("gun").hidden = vr || !!gun3d; $("vrx").hidden = !vr;
   if (vr) cam.hidden = mode != "cam", room.hidden = true;
   cam.style.opacity = vr ? 0 : 1; wonAt = 0; yaw0 = null; dwell = 0;
@@ -476,12 +517,13 @@ function win() {
   if (!vr) { $("hud").hidden = true; $("end").hidden = false; }
 }
 function home() {
+  leaveRoom(); $("lob").hidden = true;
   session++; playing = false; mode = null; people = []; holding = false; setAim(false);
   stream?.getTracks().forEach(t => t.stop()); stream = null; cam.srcObject = null;
   wake?.release?.().catch(() => {}); wake = null;
   cam.hidden = room.hidden = $("hud").hidden = $("end").hidden = $("ready").hidden = $("vrx").hidden = true; vr = false;
   $("gun").innerHTML = ""; $("menu").hidden = false; $("err").textContent = $("diag").textContent = "";
-  $("play").disabled = false; $("play").textContent = "ຫຼິ້ນດ້ວຍກ້ອງ";
+  $("play").disabled = false; $("play").textContent = "ຝຶກດ້ວຍກ້ອງ (ຄົນດຽວ)";
 }
 function unlock() { // ຕ້ອງເອີ້ນຈາກການແຕະຈໍ
   try { ac ??= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch {}
@@ -524,33 +566,36 @@ async function loadModel() {
   const { FilesetResolver, PoseLandmarker } = await import(LIB + "/vision_bundle.mjs");
   const files = await FilesetResolver.forVisionTasks(LIB + "/wasm");
   const make = delegate => PoseLandmarker.createFromOptions(files, {
-    baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: "VIDEO", numPoses: 2 });
+    baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: "VIDEO", numPoses: 3 });
   try { landmarker = await make("GPU"); } catch { landmarker = await make("CPU"); }
 }
-async function startCam() {
+async function startCam(after = launch, status = () => {}) {
   unlock();
-  const me = ++session;
+  if (mode == "cam" && stream?.getVideoTracks()[0]?.readyState == "live") { after(); return true; }
+  const my = ++session;
   $("err").textContent = $("diag").textContent = "";
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
     $("err").textContent = "ກ້ອງໃຊ້ໄດ້ສະເພາະລິ້ງ https://. ໃຫ້ເອົາໄຟລ໌ນີ້ຂຶ້ນ hosting ກ່ອນ ຫຼື ລອງຝຶກກັບຫຸ່ນຍົນ.";
-    return;
+    status($("err").textContent);
+    return false;
   }
-  $("play").disabled = true; $("play").textContent = "ກຳລັງເປີດກ້ອງ...";
+  $("play").disabled = true; status($("play").textContent = "ກຳລັງເປີດກ້ອງ...");
   let step = "cam";
   try {
     const s = await openCamera();
-    if (me != session) return s.getTracks().forEach(t => t.stop());
+    if (my != session) return s.getTracks().forEach(t => t.stop());
     stream = s; cam.srcObject = s; cam.hidden = false; await cam.play();
-    step = "model"; $("play").textContent = "ກຳລັງໂຫຼດຕົວກວດຈັບ...";
+    step = "model"; status($("play").textContent = "ກຳລັງໂຫຼດຕົວກວດຈັບ...");
     await loadModel();
-    if (me != session) return;
+    if (my != session) return;
     mode = "cam"; lastFrame = -1;
     navigator.wakeLock?.request("screen").then(w => wake = w).catch(() => {});
-    $("play").disabled = false; $("play").textContent = "ຫຼິ້ນດ້ວຍກ້ອງ";
-    launch();
+    $("play").disabled = false; $("play").textContent = "ຝຶກດ້ວຍກ້ອງ (ຄົນດຽວ)";
+    after();
+    return true;
   } catch (e) {
     console.error(e);
-    if (me != session) return;
+    if (my != session) return;
     home();
     $("err").textContent = step == "model" ? "ໂຫຼດຕົວກວດຈັບຄົນບໍ່ໄດ້. ກວດອິນເຕີເນັດ ແລ້ວລອງໃໝ່."
       : /NotAllowed|Security/.test(e.name) ? await whyBlocked(e)
@@ -589,6 +634,272 @@ function drawRoom(now) {
   people = [p]; seenAt = now;
 }
 
+// ===== ຫຼິ້ນຫຼາຍຄົນ: ໂທລະສັບເຊື່ອມຫາກັນໂດຍກົງ (WebRTC), ຜູ້ສ້າງຫ້ອງເປັນກຳມະການ =====
+// ສົ່ງສະເພາະຊື່, ສີເສື້ອ, ເລືອດ ແລະ ຜົນການຍິງ. ບໍ່ສົ່ງວິດີໂອ.
+const PEER_OPTS = window.PEER_OPTS || {}; // ໃສ່ { host, port, path } ຖ້າມີ server ຂອງຕົນເອງ
+const PREFIX = "lasertag-house-", MAX_PLAYERS = 6, WAIT = 5000;
+const COLORS = {
+  red: ["ແດງ", "#f0383f", 357], blue: ["ຟ້າ", "#2f74ff", 218], green: ["ຂຽວ", "#25b04f", 130],
+  yellow: ["ເຫຼືອງ", "#ffd21f", 50], white: ["ຂາວ", "#f5f5f5", null], black: ["ດຳ", "#15181b", null] };
+let multi = false, peer = null, host = false, me = "", roomId = null, roomCode = "", hostConn = null;
+let players = [], phase = "lobby", goAt = 0, hurtAt = -999, feed = "", feedAt = -9999, myReady = false, lastHostSeen = 0;
+let endTitle = "ຊະນະແລ້ວ!", endHint = "ກົດຍິງເພື່ອຫຼິ້ນອີກ", aimed = [];
+const conns = new Map(), gunTimes = new Map(), seen = new Map();
+const mine = () => players.find(p => p.id == me);
+const rivals = () => players.filter(p => p.id != me && p.hp > 0);
+const nameOf = id => players.find(p => p.id == id)?.name ?? "?";
+
+const scripts = {};
+const script = src => scripts[src] ??= new Promise((ok, no) => {
+  const s = document.createElement("script"); s.src = src; s.onload = ok;
+  s.onerror = () => { delete scripts[src]; s.remove(); no(new Error("load " + src)); }; document.head.append(s);
+});
+
+// ----- ຮູ້ວ່າຍິງຖືກໃຜ ຈາກສີເສື້ອ -----
+const eyeC = document.createElement("canvas"); eyeC.width = eyeC.height = 12;
+const ec = eyeC.getContext("2d", { willReadFrequently: true });
+function colorCost(key, h, s, v) {
+  if (key == "white") return s * 1.6 + (1 - v) * .9;
+  if (key == "black") return v * 1.7;
+  const d = Math.abs(h - COLORS[key][2]) % 360;
+  return Math.min(d, 360 - d) / 90 + Math.max(0, .35 - s) * 2.5 + (v < .2 ? .5 : 0);
+}
+function whoIs(p) {
+  const foes = rivals();
+  if (foes.length < 2) return foes[0]?.id ?? null;
+  const [sw, sh] = source(), q = shape(p), w = q.size * .6;
+  const x0 = Math.max(0, Math.min(q.sh.x, q.hip.x) - w / 2), x1 = Math.min(sw, Math.max(q.sh.x, q.hip.x) + w / 2);
+  const y0 = Math.max(0, q.sh.y + (q.hip.y - q.sh.y) * .12), y1 = Math.min(sh, q.sh.y + (q.hip.y - q.sh.y) * .8);
+  if (x1 - x0 < 3 || y1 - y0 < 3) return null;
+  ec.drawImage(cam, x0, y0, x1 - x0, y1 - y0, 0, 0, 12, 12);
+  const d = ec.getImageData(0, 0, 12, 12).data, votes = {};
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i] / 255, gr = d[i + 1] / 255, b = d[i + 2] / 255, hi = Math.max(r, gr, b), c = hi - Math.min(r, gr, b);
+    const h = !c ? 0 : (hi == r ? (gr - b) / c % 6 : hi == gr ? (b - r) / c + 2 : (r - gr) / c + 4) * 60;
+    const best = foes.reduce((a, f) => { const k = colorCost(f.color, (h + 360) % 360, c / (hi || 1), hi); return k < a[0] ? [k, f.id] : a; }, [9, null]);
+    votes[best[1]] = (votes[best[1]] || 0) + 1;
+  }
+  return Object.entries(votes).sort((a, b) => b[1] - a[1])[0][0];
+}
+function trackAim() { // ເອີ້ນຫຼັງກວດຈັບທຸກຄັ້ງ: ໃຊ້ຜົນສ່ວນຫຼາຍຂອງ 5 ພາບຫຼ້າສຸດ
+  const [w, h] = source(), all = people;
+  const p = all.find(q => { people = [q]; return hitTest(w / 2, h / 2); });
+  people = all;
+  if (!p) return void aimed.shift();
+  aimed.push(whoIs(p)); if (aimed.length > 5) aimed.shift();
+}
+function target() {
+  const n = {}; for (const a of aimed) if (a && rivals().some(r => r.id == a)) n[a] = (n[a] || 0) + 1;
+  return Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
+// ----- ກຳມະການ (ຢູ່ໃນເຄື່ອງຜູ້ສ້າງຫ້ອງ) -----
+const clean = s => String(s ?? "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 14) || "ຜູ້ຫຼິ້ນ";
+function cast(m) { for (const c of conns.values()) if (c.open) c.send(m); receive(m); }
+const sync = () => cast({ t: "state", phase, players });
+function freeColor(want, id) {
+  const used = players.filter(p => p.id != id).map(p => p.color);
+  return COLORS[want] && !used.includes(want) ? want : Object.keys(COLORS).find(c => !used.includes(c));
+}
+function judge(id, m) {
+  if (!m || typeof m != "object") return;
+  const p = players.find(x => x.id == id);
+  if (m.t == "join" && !p) {
+    const why = phase == "play" ? "ເກມກຳລັງຫຼິ້ນຢູ່. ລໍຖ້າຮອບນີ້ຈົບກ່ອນ." : players.length >= MAX_PLAYERS ? "ຫ້ອງເຕັມແລ້ວ (6 ຄົນ)." : "";
+    if (why) return void conns.get(id)?.send({ t: "no", why });
+    players.push({ id, name: clean(m.name), color: freeColor(m.color, id), hp: MAX_HP, kills: 0, wins: 0, ready: false, boss: id == me });
+    return sync();
+  }
+  if (!p) return;
+  if (m.t == "color" && phase != "play") { p.color = freeColor(m.color, id); sync(); }
+  if (m.t == "ready" && phase != "play") { p.ready = !!m.on; sync(); }
+  if (m.t == "shoot" && phase == "play") {
+    const gun = GUNS[m.gun], to = players.find(x => x.id == m.to), now = performance.now();
+    if (!gun || !to || to == p || p.hp <= 0 || to.hp <= 0 || now < goAt - 150 || now - (gunTimes.get(id) ?? -9999) < gun.rate * .6) return;
+    gunTimes.set(id, now);
+    const dmg = gun.dmg * (m.head ? HEAD_MULT : 1);
+    to.hp = Math.max(0, to.hp - dmg); if (!to.hp) p.kills++;
+    cast({ t: "hit", from: id, to: to.id, dmg, head: !!m.head, hp: to.hp });
+    sync(); checkEnd();
+  }
+}
+function checkEnd() {
+  if (phase != "play") return;
+  const alive = players.filter(p => p.hp > 0);
+  if (alive.length > 1) return;
+  phase = "end"; if (alive[0]) alive[0].wins++;
+  for (const p of players) p.ready = false;
+  sync(); cast({ t: "end", winner: alive[0]?.id ?? null });
+}
+function drop(id) {
+  conns.get(id)?.close(); conns.delete(id); seen.delete(id);
+  if (!players.some(p => p.id == id)) return;
+  players = players.filter(p => p.id != id); sync(); checkEnd();
+}
+function startRound() {
+  if (!host || players.length < 2 || phase == "play") return;
+  for (const p of players) p.hp = MAX_HP, p.kills = 0;
+  gunTimes.clear(); phase = "play"; sync(); cast({ t: "start" });
+}
+
+// ----- ທຸກເຄື່ອງ: ຮັບຂໍ້ມູນຈາກກຳມະການ -----
+const send = m => host ? judge(me, m) : hostConn?.open && hostConn.send(m);
+function receive(m) {
+  if (!m || typeof m != "object") return;
+  if (m.t == "state" && Array.isArray(m.players)) {
+    if (!host) { players = m.players.slice(0, MAX_PLAYERS).filter(p => COLORS[p.color]).map(p => ({ ...p, name: clean(p.name), hp: +p.hp || 0 })); phase = m.phase; }
+    if (mine()) { hp = mine().hp; myReady = mine().ready; }
+    if (!$("hud").hidden) ui();
+    drawRoomList();
+  }
+  if (m.t == "no") { leaveRoom(); $("lmsg").textContent = clean2(m.why); }
+  if (m.t == "start") { multi = true; vr = opt.vr; $("lob").hidden = true; aimed = []; feedAt = -9999; hurtAt = -999; begin(); hp = MAX_HP; goAt = performance.now() + WAIT; beeps(); ui(); }
+  if (m.t == "hit") {
+    const now = performance.now();
+    if (m.from == me) {
+      hits++; pops.push({ t: now, text: "-" + (+m.dmg || 0), head: !!m.head, dx: (Math.random() - .5) * 60 }); tone(1400, 1900, .08, "triangle", .2);
+    }
+    if (m.to == me) { hurtAt = now; hp = +m.hp || 0; tone(160, 60, .3, "square", .25); navigator.vibrate?.(m.hp ? 120 : [200, 80, 300]); if (!hp) { holding = false; setAim(false); } ui(); }
+    if (!m.hp) { feed = `${nameOf(m.from)} ຍິງ ${nameOf(m.to)} ອອກ`; feedAt = now; }
+  }
+  if (m.t == "end") finish(m.winner);
+}
+const clean2 = s => String(s ?? "").slice(0, 120);
+function beeps() { for (let i = 0; i < WAIT / 1000; i++) tone(440, 441, .1, "square", .1, i); tone(880, 881, .35, "square", .14, WAIT / 1000); }
+function finish(winner) {
+  playing = false; holding = false; setAim(false); wonAt = performance.now();
+  const won = winner == me;
+  (won ? [523, 659, 784, 1047] : [392, 330, 262]).forEach((f, i) => tone(f, f * 1.01, .25, "triangle", .2, i * .14));
+  endTitle = won ? "ທ່ານຊະນະ!" : winner ? `${nameOf(winner)} ຊະນະ` : "ຈົບຮອບ";
+  endHint = host ? "ກົດຍິງເພື່ອເລີ່ມຮອບໃໝ່" : "ລໍຖ້າຜູ້ສ້າງຫ້ອງເລີ່ມຮອບໃໝ່";
+  $("endh").textContent = endTitle;
+  $("stats").textContent = `ທ່ານຍິງ ${shots} ນັດ, ຖືກ ${hits} ນັດ` + (shots ? ` (${Math.round(hits / shots * 100)}%)` : "");
+  list($("score"), true);
+  $("again").hidden = !host; $("home").textContent = "ອອກຈາກຫ້ອງ"; $("back").hidden = false;
+  if (!vr) { $("hud").hidden = true; $("end").hidden = false; }
+}
+function multiText(now) {
+  if (now < goAt) return `ກະຈາຍຕົວ! ເລີ່ມໃນ ${Math.ceil((goAt - now) / 1000)}`;
+  if (hp <= 0) return `ທ່ານຖືກຍິງອອກ. ຍັງເຫຼືອ ${players.filter(p => p.hp > 0).length} ຄົນ`;
+  if (now - feedAt < 2500) return feed;
+  const t = onTarget() && players.find(p => p.id == target());
+  return t ? `${t.name}  ${t.hp}` : "";
+}
+
+// ----- ໜ້າຫ້ອງ -----
+function list(el, score) {
+  el.innerHTML = "";
+  for (const p of [...players].sort((a, b) => score ? b.wins - a.wins || b.kills - a.kills : 0)) {
+    const r = document.createElement("div"), dot = document.createElement("i"), n = document.createElement("b"), s = document.createElement("span");
+    dot.style.background = COLORS[p.color][1]; n.textContent = p.name + (p.id == me ? " (ທ່ານ)" : "");
+    s.textContent = score ? `ຍິງອອກ ${+p.kills || 0}, ຊະນະ ${+p.wins || 0}` : p.boss ? "ຜູ້ສ້າງຫ້ອງ" : p.ready ? "ພ້ອມແລ້ວ" : "ຍັງບໍ່ພ້ອມ";
+    r.append(dot, n, s); el.append(r);
+  }
+}
+function swatches() {
+  $("cols").innerHTML = "";
+  for (const k in COLORS) {
+    const b = document.createElement("button"), i = document.createElement("i");
+    i.style.background = COLORS[k][1]; b.append(i, COLORS[k][0]); b.setAttribute("aria-pressed", (mine()?.color ?? opt.color) == k);
+    b.disabled = players.some(p => p.id != me && p.color == k);
+    b.onclick = () => { opt.color = k; save(); if (roomId) send({ t: "color", color: k }); swatches(); };
+    $("cols").append(b);
+  }
+}
+function drawRoomList() {
+  if ($("lob").hidden) return;
+  $("enter").hidden = !!roomId; $("inroom").hidden = !roomId; swatches();
+  if (!roomId) return;
+  $("code").textContent = roomCode; list($("plist"), false);
+  const others = players.filter(p => p.id != me), all = others.length > 0 && others.every(p => p.ready);
+  $("start").hidden = !host; $("rdy").hidden = host;
+  $("start").disabled = !all;
+  $("start").textContent = !others.length ? "ລໍຖ້າໝູ່ເຂົ້າຫ້ອງ" : all ? "ເລີ່ມເກມ" : "ລໍຖ້າໝູ່ກົດພ້ອມ";
+  $("rdy").textContent = myReady ? "ພ້ອມແລ້ວ, ລໍຖ້າເລີ່ມ" : "ຂ້ອຍພ້ອມ";
+  $("cnote").textContent = players.length > 2 ? "3 ຄົນຂຶ້ນໄປ: ໃສ່ເສື້ອຕາມສີທີ່ເລືອກ ເພື່ອໃຫ້ເກມຮູ້ວ່າຍິງຖືກໃຜ." : "ສີເສື້ອຈຳເປັນເມື່ອຫຼິ້ນ 3 ຄົນຂຶ້ນໄປ.";
+}
+function openLobby() {
+  $("menu").hidden = $("end").hidden = true; $("lob").hidden = false; $("lmsg").textContent = "";
+  $("nick").value = opt.name || ""; $("lob").scrollTop = 0; drawRoomList();
+}
+function leaveRoom() {
+  const p = peer; peer = null; roomId = null; multi = host = false; hostConn = null; players = []; phase = "lobby"; me = ""; myReady = false;
+  conns.clear(); seen.clear(); try { p?.destroy(); } catch {}
+  $("again").hidden = false; $("back").hidden = true; $("score").innerHTML = ""; $("home").textContent = "ກັບໜ້າຫຼັກ";
+  endTitle = $("endh").textContent = "ຊະນະແລ້ວ!"; endHint = "ກົດຍິງເພື່ອຫຼິ້ນອີກ";
+  drawRoomList();
+}
+function lost(msg) { home(); openLobby(); $("lmsg").textContent = msg; }
+async function enter(code) { // code ຫວ່າງ = ສ້າງຫ້ອງ
+  unlock(); opt.name = clean($("nick").value); save(); $("nick").value = opt.name; $("nick").blur(); $("num").blur();
+  if (code != null && !/^\d{5}$/.test(code)) return void ($("lmsg").textContent = "ໃສ່ລະຫັດຫ້ອງ 5 ຕົວເລກ.");
+  $("make").disabled = $("join").disabled = true;
+  const say2 = t => $("lmsg").textContent = t;
+  try {
+    if (!await startCam(() => {}, say2)) return;
+    const mySession = session;
+    say2("ກຳລັງເຊື່ອມຕໍ່...");
+    await script("https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js");
+    script("https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js").then(drawQR).catch(() => {});
+    if (code == null) await makeRoom(); else await joinRoom(code);
+    if (mySession != session) return leaveRoom();
+    say2(""); drawRoomList(); drawQR(); $("lob").scrollTop = 0;
+  } catch (e) {
+    console.error(e); leaveRoom();
+    say2(e.type == "peer-unavailable" ? "ບໍ່ພົບຫ້ອງນີ້. ກວດລະຫັດອີກຄັ້ງ." : "ເຊື່ອມຕໍ່ບໍ່ໄດ້. ໃຫ້ທຸກຄົນໃຊ້ Wi-Fi ດຽວກັນ ແລ້ວລອງໃໝ່.");
+  } finally { $("make").disabled = $("join").disabled = false; }
+}
+const openPeer = id => new Promise((ok, no) => {
+  const p = id ? new Peer(id, PEER_OPTS) : new Peer(PEER_OPTS), tm = setTimeout(() => { p.destroy(); no(new Error("timeout")); }, 15000);
+  p.on("open", () => { clearTimeout(tm); ok(p); });
+  p.on("error", e => { clearTimeout(tm); no(e); });
+  p.on("disconnected", () => setTimeout(() => { if (peer == p && !p.destroyed) try { p.reconnect(); } catch {} }, 2000));
+});
+async function makeRoom() {
+  for (let i = 0; ; i++) {
+    roomCode = String(10000 + crypto.getRandomValues(new Uint32Array(1))[0] % 90000);
+    try { peer = await openPeer(PREFIX + roomCode); break; } catch (e) { if (e.type != "unavailable-id" || i > 4) throw e; }
+  }
+  host = true; roomId = roomCode; me = peer.id; phase = "lobby"; players = [];
+  peer.on("connection", c => {
+    if (conns.size >= 12) return c.close();
+    c.on("open", () => { conns.set(c.peer, c); seen.set(c.peer, performance.now()); });
+    c.on("data", m => { seen.set(c.peer, performance.now()); if (conns.get(c.peer) == c) judge(c.peer, m); });
+    c.on("close", () => { if (conns.get(c.peer) == c) drop(c.peer); });
+  });
+  judge(me, { t: "join", name: opt.name, color: opt.color });
+}
+async function joinRoom(code) {
+  peer = await openPeer(); me = peer.id; host = false;
+  const c = peer.connect(PREFIX + code, { reliable: true, serialization: "json" });
+  await new Promise((ok, no) => { const tm = setTimeout(() => no(new Error("timeout")), 15000); c.on("open", () => { clearTimeout(tm); ok(); }); c.on("error", no); peer.on("error", no); });
+  hostConn = c; roomId = roomCode = code; lastHostSeen = performance.now();
+  c.on("data", m => { lastHostSeen = performance.now(); if (hostConn == c) receive(m); });
+  c.on("close", () => { if (hostConn == c) lost("ຫ້ອງຖືກປິດ ຫຼື ການເຊື່ອມຕໍ່ຂາດ."); });
+  c.send({ t: "join", name: opt.name, color: opt.color });
+}
+setInterval(() => { // ກວດວ່າຍັງເຊື່ອມກັນຢູ່
+  const now = performance.now();
+  if (host) { for (const [id, t] of seen) if (now - t > 20000) drop(id); for (const c of conns.values()) if (c.open) c.send({ t: "ping" }); }
+  else if (hostConn) { if (now - lastHostSeen > 20000) lost("ການເຊື່ອມຕໍ່ຂາດ."); else if (hostConn.open) hostConn.send({ t: "ping" }); }
+}, 3000);
+const roomLink = () => location.href.split("#")[0] + "#" + roomCode;
+function drawQR() {
+  if (!roomId || !window.qrcode) return;
+  const q = qrcode(0, "M"); q.addData(roomLink()); q.make(); $("qr").innerHTML = q.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
+}
+$("multi").onclick = openLobby;
+$("make").onclick = () => enter(null);
+$("join").onclick = () => enter($("num").value.trim());
+$("rdy").onclick = () => { goFull(); send({ t: "ready", on: !myReady }); };
+$("start").onclick = () => { goFull(); startRound(); };
+$("lback").onclick = () => { leaveRoom(); home(); };
+$("back").onclick = () => { $("end").hidden = true; wonAt = 0; openLobby(); };
+$("share").onclick = async () => {
+  try { if (navigator.share) await navigator.share({ title: "AR Laser Tag", text: "ລະຫັດຫ້ອງ " + roomCode, url: roomLink() }); else { await navigator.clipboard.writeText(roomLink()); $("share").textContent = "ສຳເນົາລິ້ງແລ້ວ"; } } catch {}
+};
+if (/^#\d{5}$/.test(location.hash)) { openLobby(); $("num").value = location.hash.slice(1); }
+
 // ===== ຮອບວຽກຫຼັກ =====
 function detect(now) {
   if (!landmarker || cam.readyState < 2 || cam.currentTime == lastFrame || now - lastDetect < 55) return;
@@ -597,6 +908,7 @@ function detect(now) {
     const res = landmarker.detectForVideo(cam, now), [w, h] = source();
     people = res.landmarks.map(p => p.map(q => ({ x: q.x * w, y: q.y * h, visibility: q.visibility })));
     if (people.length) seenAt = performance.now();
+    if (multi) trackAim();
   } catch (e) { console.error(e); }
 }
 function frame(now) {
@@ -627,7 +939,7 @@ function tick(now) {
     if (!onTarget()) dwell = 0;
     else { dwell ||= now; if (now - dwell > 350) { dwell = now; shoot(); } }
   }
-  say(reloadStart ? (gun3d ? "" : "ກຳລັງໂຫຼດລູກ...") : now - seenAt > 1500 ? "ບໍ່ພົບຄົນໃນກ້ອງ" : mode == "demo" && now - t0 < 4000 ? (vr ? "ຫັນຫົວເພື່ອເລັງ" : "ລາກຈໍເພື່ອຫັນເປົ້າ") : "");
+  say(multi ? multiText(now) : reloadStart ? (gun3d ? "" : "ກຳລັງໂຫຼດລູກ...") : now - seenAt > 1500 ? "ບໍ່ພົບຄົນໃນກ້ອງ" : mode == "demo" && now - t0 < 4000 ? (vr ? "ຫັນຫົວເພື່ອເລັງ" : "ລາກຈໍເພື່ອຫັນເປົ້າ") : "");
 }
 // ແຕ້ມພາບສອງຕາສຳລັບແວ່ນ VR
 let vrTip = [0, 0];
@@ -648,8 +960,8 @@ function drawVR(W, H, now) {
     g.textAlign = "center"; g.shadowColor = "#000"; g.shadowBlur = 4;
     if (wonAt) {
       g.fillStyle = "#071019cc"; g.fillRect(0, 0, w, H); g.fillStyle = "#fff";
-      g.font = font(.11); g.fillText("ຊະນະແລ້ວ!", w / 2, H * .46);
-      g.font = font(.05); g.fillText("ກົດຍິງເພື່ອຫຼິ້ນອີກ", w / 2, H * .58);
+      g.font = font(.11); g.fillText(endTitle, w / 2, H * .46);
+      g.font = font(.05); g.fillText(endHint, w / 2, H * .58);
     } else {
       let muzzle = [w / 2, bottom - gh * .78];
       g.shadowBlur = 0;
@@ -685,6 +997,9 @@ function overlay(W, H, v, muzzle, now) {
       }
     }
   }
+  // ຖືກຍິງ = ແດງ, ຖືກອອກ = ມືດ
+  if (multi && hp <= 0) { g.fillStyle = "#000a"; g.fillRect(0, 0, W, H); }
+  if (multi && now - hurtAt < 400) { g.fillStyle = `rgba(255,30,70,${.5 * (1 - (now - hurtAt) / 400)})`; g.fillRect(0, 0, W, H); }
   // ລຳແສງ
   beams = beams.filter(b => now - b.t < 110);
   for (const b of beams) {
@@ -722,8 +1037,8 @@ for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) $("fire")
 addEventListener("blur", () => holding = false);
 $("reload").addEventListener("pointerdown", reload);
 $("aim").addEventListener("pointerdown", () => { if (!reloadStart) setAim(!aiming); });
-$("play").onclick = startCam; $("demo").onclick = startDemo;
-$("again").onclick = begin; $("home").onclick = home; $("quit").onclick = home;
+$("play").onclick = () => startCam(); $("demo").onclick = startDemo;
+$("again").onclick = () => multi ? startRound() : begin(); $("home").onclick = home; $("quit").onclick = home;
 let drag = null;
 for (const el of [room]) {
   el.addEventListener("pointerdown", e => { drag = e.clientX; el.setPointerCapture(e.pointerId); });
@@ -748,7 +1063,7 @@ function press(code) {
   return true;
 }
 function run(act) {
-  if (wonAt && vr) { if (act == "fire" && performance.now() - wonAt > 1200) begin(); return; }
+  if (wonAt && vr) { if (act == "fire" && performance.now() - wonAt > 1200) multi ? startRound() : begin(); return; }
   if (act == "fire") { holding = true; shoot(); }
   if (act == "reload") reload();
   if (act == "next") pick((cur + 1) % GUNS.length);
@@ -813,16 +1128,16 @@ $("vrx").onclick = home;
 document.addEventListener("visibilitychange", async () => {
   holding = false;
   if (document.hidden || mode != "cam") return;
-  const me = session;
+  const my = session;
   try {
     if (stream?.getVideoTracks()[0]?.readyState != "live") {
       const s = await openCamera();
-      if (me != session) return s.getTracks().forEach(t => t.stop());
+      if (my != session) return s.getTracks().forEach(t => t.stop());
       stream = s; cam.srcObject = s;
     }
     await cam.play();
     navigator.wakeLock?.request("screen").then(w => wake = w).catch(() => {});
-  } catch { if (me == session) { home(); $("err").textContent = "ກ້ອງຢຸດເຮັດວຽກ. ກົດຫຼິ້ນອີກຄັ້ງ."; } }
+  } catch { if (my == session) { home(); $("err").textContent = "ກ້ອງຢຸດເຮັດວຽກ. ກົດຫຼິ້ນອີກຄັ້ງ."; } }
 });
 requestAnimationFrame(frame);
 </script>
