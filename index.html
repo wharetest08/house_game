@@ -429,16 +429,41 @@ function shape(p) {
   const size = Math.max(width, Math.hypot(sh.x - hip.x, sh.y - hip.y) * .55);
   return { sh, hip, head, size, r: size * .42 };
 }
+// ແມ່ນຄົນແທ້ບໍ່: ຕ້ອງເຫັນບ່າຊັດ ແລະ ສັດສ່ວນຫົວ-ບ່າ-ລຳຕົວຄືຄົນ (ກັນວັດຖຸທີ່ຄ້າຍຄົນ)
+let gap = 60, lastDone = 0; // ໄລຍະຫ່າງລະຫວ່າງການກວດ (ms), ໂທລະສັບຊ້າຈະຫ່າງກວ່າ
+const MIN_FRAMES = 3; // ຕ້ອງເຫັນຕໍ່ເນື່ອງຈຳນວນພາບນີ້ ກ່ອນຈະຍິງຖືກໄດ້
+function looksHuman(p, h) {
+  const s = shape(p), v = i => p[i].visibility ?? 1;
+  const ux = s.sh.x - s.hip.x, uy = s.sh.y - s.hip.y, torso = Math.hypot(ux, uy);
+  const hx = s.head.x - s.sh.x, hy = s.head.y - s.sh.y, neck = Math.hypot(hx, hy);
+  return Math.min(v(11), v(12)) > .6 && torso > h * .04 && neck > torso * .28 && neck < torso * 1.1
+    && Math.hypot(p[11].x - p[12].x, p[11].y - p[12].y) < torso * 1.5 && (hx * ux + hy * uy) / (neck * torso) > .2;
+}
+// ຮູບຮ່າງຄົນລະອຽດລະດັບ pixel ອ້ອມກາງຈໍ: ຝາ, ໂຕະ ຫຼື ສິ່ງຂອງຂ້າງຄົນ ຈະບໍ່ນັບ
+function onSkin(mask) {
+  const { width: w, height: h } = mask, d = mask.getAsFloat32Array(), cx = w >> 1, cy = h >> 1;
+  let n = 0, sum = 0, top = 0;
+  for (let i = 0; i < d.length; i += 97) top = Math.max(top, d[i]);
+  if (!(top > .3)) throw new Error("mask"); // ບາງໂທລະສັບອ່ານ mask ບໍ່ໄດ້
+  for (let y = cy - 2; y <= cy + 2; y++) for (let x = cx - 2; x <= cx + 2; x++) { sum += d[y * w + x]; n++; }
+  return sum / n > .5;
+}
+function zone(p, x, y) { // ຫົວ, ລຳຕົວ ຫຼື ແຂນຂາ ໃກ້ຈຸດນີ້ບໍ່
+  const s = shape(p), m = p.solid === null ? 1 : 1.6; // ມີ mask ຢືນຢັນຂອບຕົວຄົນແລ້ວ ຈຶ່ງຜ່ອນໄລຍະໄດ້
+  if (Math.hypot(x - s.head.x, y - s.head.y) < s.r * m) return "head";
+  // ຜົມ ແລະ ເທິງຫົວ (ຈຸດກວດມີແຕ່ໃບໜ້າ)
+  if (m > 1 && Math.hypot(x - s.head.x, y - s.head.y) < s.r * 2.4 && (x - s.head.x) * (s.head.x - s.sh.x) + (y - s.head.y) * (s.head.y - s.sh.y) > 0) return "head";
+  if (segDist(x, y, s.sh, s.hip) < s.size * .48 * m) return "body";
+  return LIMBS.some(([a, b]) => (p[a].visibility ?? 1) > .6 && (p[b].visibility ?? 1) > .6 && segDist(x, y, p[a], p[b]) < s.size * .14 * m) ? "body" : null;
+}
 function hitTest(x, y) {
-  if (performance.now() - seenAt > 350) return null;
-  let found = null;
+  if (performance.now() - seenAt > Math.min(700, Math.max(250, gap * 2.5))) return null; // ພາບເກົ່າເກີນໄປ
   for (const p of people) {
-    const s = shape(p);
-    if (Math.hypot(x - s.head.x, y - s.head.y) < s.r) return "head";
-    if (segDist(x, y, s.sh, s.hip) < s.size * .55) found = "body";
-    else if (LIMBS.some(([a, b]) => (p[a].visibility ?? 1) > .5 && (p[b].visibility ?? 1) > .5 && segDist(x, y, p[a], p[b]) < s.size * .16)) found = "body";
+    if (p.solid === false || (p.age ?? 99) < MIN_FRAMES) continue;
+    const z = zone(p, x, y);
+    if (z) return z;
   }
-  return found;
+  return null;
 }
 const source = () => mode == "cam" ? [cam.videoWidth || 1, cam.videoHeight || 1] : [1280, 720];
 const onTarget = () => { const [w, h] = source(); return hitTest(w / 2, h / 2); };
@@ -453,6 +478,7 @@ function shoot() {
   navigator.vibrate?.(25);
   $("gun").classList.remove("kick"); void $("gun").offsetWidth; $("gun").classList.add("kick");
   beams.push({ t: now, color: gun.color });
+  if (mode == "cam") detect(now, true); // ກວດພາບຫຼ້າສຸດຕອນກົດຍິງ ບໍ່ໃຊ້ພາບເກົ່າ
   const part = onTarget();
   if (part && multi) {
     dwell = now;
@@ -566,7 +592,8 @@ async function loadModel() {
   const { FilesetResolver, PoseLandmarker } = await import(LIB + "/vision_bundle.mjs");
   const files = await FilesetResolver.forVisionTasks(LIB + "/wasm");
   const make = delegate => PoseLandmarker.createFromOptions(files, {
-    baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: "VIDEO", numPoses: 3 });
+    baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: "VIDEO", numPoses: 3, outputSegmentationMasks: true,
+    minPoseDetectionConfidence: .6, minPosePresenceConfidence: .7, minTrackingConfidence: .6 });
   try { landmarker = await make("GPU"); } catch { landmarker = await make("CPU"); }
 }
 async function startCam(after = launch, status = () => {}) {
@@ -676,10 +703,11 @@ function whoIs(p) {
   for (let i = 0; i < d.length; i += 4) {
     const r = d[i] / 255, gr = d[i + 1] / 255, b = d[i + 2] / 255, hi = Math.max(r, gr, b), c = hi - Math.min(r, gr, b);
     const h = !c ? 0 : (hi == r ? (gr - b) / c % 6 : hi == gr ? (b - r) / c + 2 : (r - gr) / c + 4) * 60;
-    const best = foes.reduce((a, f) => { const k = colorCost(f.color, (h + 360) % 360, c / (hi || 1), hi); return k < a[0] ? [k, f.id] : a; }, [9, null]);
+    const best = foes.reduce((a, f) => { const k = colorCost(f.color, (h + 360) % 360, c / (hi || 1), hi); return k < a[0] ? [k, f.id] : a; }, [.85, null]); // ບໍ່ຄ້າຍສີຂອງໃຜເລີຍ = ບໍ່ນັບ
     votes[best[1]] = (votes[best[1]] || 0) + 1;
   }
-  return Object.entries(votes).sort((a, b) => b[1] - a[1])[0][0];
+  const top = Object.entries(votes).sort((a, b) => b[1] - a[1])[0];
+  return top[0] == "null" ? null : top[0];
 }
 function trackAim() { // ເອີ້ນຫຼັງກວດຈັບທຸກຄັ້ງ: ໃຊ້ຜົນສ່ວນຫຼາຍຂອງ 5 ພາບຫຼ້າສຸດ
   const [w, h] = source(), all = people;
@@ -901,13 +929,31 @@ $("share").onclick = async () => {
 if (/^#\d{5}$/.test(location.hash)) { openLobby(); $("num").value = location.hash.slice(1); }
 
 // ===== ຮອບວຽກຫຼັກ =====
-function detect(now) {
-  if (!landmarker || cam.readyState < 2 || cam.currentTime == lastFrame || now - lastDetect < 55) return;
+const small = document.createElement("canvas"), sctx = small.getContext("2d");
+function detect(now, force) {
+  if (!landmarker || cam.readyState < 2 || cam.currentTime == lastFrame || !force && now - lastDetect < 55) return;
   lastFrame = cam.currentTime; lastDetect = now;
   try {
-    const res = landmarker.detectForVideo(cam, now), [w, h] = source();
-    people = res.landmarks.map(p => p.map(q => ({ x: q.x * w, y: q.y * h, visibility: q.visibility })));
-    if (people.length) seenAt = performance.now();
+    const [w, h] = source(), k = Math.min(1, 640 / Math.max(w, h));
+    const sw = Math.round(w * k), sh = Math.round(h * k);
+    if (small.width != sw || small.height != sh) { small.width = sw; small.height = sh; }
+    sctx.drawImage(cam, 0, 0, sw, sh);
+    landmarker.detectForVideo(small, now, res => {
+      const before = people;
+      people = res.landmarks.map((l, i) => {
+        const p = l.map(q => ({ x: q.x * w, y: q.y * h, visibility: q.visibility }));
+        if (!looksHuman(p, h)) return null;
+        const s = shape(p), old = before.find(q => { const o = shape(q); return Math.hypot(o.head.x - s.head.x, o.head.y - s.head.y) < s.size * 1.5; });
+        p.age = (old?.age ?? 0) + 1;
+        p.solid = undefined; // undefined = ຍັງບໍ່ກວດ, null = ໃຊ້ mask ບໍ່ໄດ້
+        if (zone(p, w / 2, h / 2)) try { p.solid = onSkin(res.segmentationMasks[i]); } catch { p.solid = null; }
+        return p;
+      }).filter(Boolean);
+    });
+    const done = performance.now();
+    if (done - lastDone < 2000) gap += (done - lastDone - gap) * .2;
+    lastDone = done;
+    if (people.length) seenAt = done;
     if (multi) trackAim();
   } catch (e) { console.error(e); }
 }
