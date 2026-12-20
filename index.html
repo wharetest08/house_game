@@ -129,8 +129,8 @@ h1{margin:0;font-size:clamp(34px,9vmin,60px);line-height:1.1;font-weight:800}
 const MAX_HP = 100;
 const HEAD_MULT = 2;
 const GUNS = [
-  { name: "ປືນສັ້ນ", dmg: 20, mag: 12, rate: 260,  reload: 1200, auto: false, zoom: 1.4, color: "#39e6ff", pitch: 900 },
-  { name: "ປືນກົນ",  dmg: 12, mag: 30, rate: 110,  reload: 2000, auto: true,  zoom: 1.8, color: "#ffd23d", pitch: 620 },
+  { name: "ປືນສັ້ນ", dmg: 20, mag: 12, rate: 260,  reload: 1700, auto: false, zoom: 1.4, color: "#39e6ff", pitch: 900 },
+  { name: "ປືນກົນ",  dmg: 12, mag: 30, rate: 110,  reload: 2300, auto: true,  zoom: 1.8, color: "#ffd23d", pitch: 620 },
   { name: "ສະໄນເປີ", dmg: 80, mag: 5,  rate: 1100, reload: 3000, auto: false, zoom: 3.5, color: "#b4ff4a", pitch: 300 },
 ];
 const LIB = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0";
@@ -183,6 +183,196 @@ function tone(from, to, dur, type = "sawtooth", vol = .18, delay = 0) {
   o.connect(v).connect(ac.destination);
   o.start(t); o.stop(t + dur);
 }
+
+// ===== ປືນ 3D ແລະ ການໂຫຼດລູກແບບສົມຈິງ =====
+let gun3d = null;
+async function loadGuns() {
+  const T = await import("https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js");
+  const R = new T.WebGLRenderer({ alpha: true, antialias: true });
+  R.setSize(1584, 720, false); R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.7;
+  R.domElement.addEventListener("webglcontextlost", () => { gun3d = null; $("gun").hidden = vr; });
+  const scene = new T.Scene(), eye = new T.PerspectiveCamera(50, 2.2, .05, 20);
+  // ແສງສະທ້ອນໃນໂລຫະ
+  const es = new T.Scene(); es.background = new T.Color("#39424a");
+  for (const [x, y, z, w, h, k] of [[0, 5, 0, 5, 3, 9], [-5, 1, 2, 2, 5, 4], [5, 2, -2, 1, 5, 5]]) {
+    const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(k, k, k), side: 2 }));
+    m.position.set(x, y, z); m.lookAt(0, 0, 0); es.add(m);
+  }
+  scene.environment = new T.PMREMGenerator(R).fromScene(es).texture;
+  const sun = new T.DirectionalLight("#fff", 2); sun.position.set(-2, 4, 3); scene.add(sun);
+
+  const mat = (color, metalness, roughness) => new T.MeshStandardMaterial({ color, metalness, roughness });
+  const steel = mat("#59636b", .9, .34), dark = mat("#23282d", .6, .5), poly = mat("#2d3237", .05, .75), black = mat("#0b0d0f", .3, .6);
+  const glove = mat("#30363c", 0, .9), pad = mat("#191d21", 0, .95), sleeve = mat("#4a5446", 0, 1), brass = mat("#c9973f", .95, .3);
+  const glow = c => new T.MeshBasicMaterial({ color: c, toneMapped: false });
+  const add = (p, geo, m, x = 0, y = 0, z = 0) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); p.add(o); return o; };
+  const box = (p, m, w, h, d, x, y, z) => add(p, new T.BoxGeometry(w, h, d), m, x, y, z);
+  const tube = (p, m, r, len, x, y, z, r2 = r) => { const o = add(p, new T.CylinderGeometry(r, r2, len, 20), m, x, y, z); o.rotation.x = Math.PI / 2; return o; };
+  // ຮູບຂ້າງ [z, y] ຍືດອອກຕາມຄວາມກວ້າງ ພ້ອມຂອບມົນ
+  const slab = (p, m, pts, w, b = .02) => {
+    const s = new T.Shape(pts.map(([z, y]) => new T.Vector2(z, y)));
+    const geo = new T.ExtrudeGeometry(s, { depth: w - 2 * b, bevelSize: b, bevelThickness: b, bevelSegments: 2 });
+    geo.translate(0, 0, -(w - 2 * b) / 2); geo.rotateY(-Math.PI / 2);
+    return add(p, geo, m);
+  };
+  const limb = (p, m, r, a, b) => {
+    const A = new T.Vector3(...a), B = new T.Vector3(...b), d = B.clone().sub(A);
+    const o = add(p, new T.CapsuleGeometry(r, d.length(), 5, 12), m);
+    o.position.copy(A).addScaledVector(d, .5); o.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()); return o;
+  };
+  // ມືໃສ່ຖົງມື: side = 1 ຂວາ, -1 ຊ້າຍ. ນິ້ວກຳອ້ອມຈຸດ 0,0,0
+  function hand(side, arm) {
+    const h = new T.Group();
+    const palm = add(h, new T.SphereGeometry(.2, 18, 14), glove, side * .17, -.02, .1); palm.scale.set(.62, 1.15, .95);
+    for (let i = 0; i < 4; i++) {
+      const y = .15 - i * .105, r = .056 - i * .003;
+      limb(h, glove, r, [side * .2, y, -.02], [side * .13, y - .01, -.2]);
+      limb(h, glove, r, [side * .13, y - .01, -.2], [side * -.09, y - .02, -.21]);
+      limb(h, pad, r * 1.04, [side * -.1, y - .02, -.2], [side * -.15, y - .02, -.1]);
+      add(h, new T.SphereGeometry(r * 1.15, 10, 8), pad, side * .2, y, -.05);
+    }
+    limb(h, glove, .062, [side * .12, .17, .16], [side * -.1, .2, .1]);
+    const W = [side * .2, -.08, .2], E = arm;
+    limb(h, pad, .125, W, W.map((v, i) => v + (E[i] - v) * .13));
+    limb(h, sleeve, .165, W.map((v, i) => v + (E[i] - v) * .25), E);
+    return h;
+  }
+
+  const V = (x, y, z) => new T.Vector3(x, y, z);
+  const defs = [
+    { // ປືນສັ້ນ
+      pos: V(.1, -.66, -2.15), down: V(0, -.97, .23), magAt: V(0, -.52, .47), slideBy: .34, rackAt: V(0, .16, .38), hold: V(-.03, -.5, .4), muzzle: V(0, .14, -1.05),
+      make(g, slide, mag, lit) {
+        slab(slide, steel, [[-1, .02], [.56, .02], [.56, .22], [.5, .29], [-.94, .29], [-1, .23]], .27);
+        for (let i = 0; i < 6; i++) for (const s of [-1, 1]) box(slide, black, .012, .2, .022, s * .135, .155, .22 + i * .05);
+        for (const s of [-1, 1]) { box(slide, black, .06, .07, .05, s * .065, .33, .47); box(slide, lit, .025, .025, .01, s * .065, .335, .5); box(slide, lit, .008, .03, .5, s * .137, .16, -.45); }
+        box(slide, black, .04, .07, .05, 0, .33, -.9); box(slide, lit, .025, .025, .01, 0, .345, -.87);
+        box(slide, black, .02, .09, .26, .13, .22, -.12);
+        tube(g, dark, .07, .4, 0, .14, -.86); tube(g, black, .045, .41, 0, .14, -.87);
+        slab(g, poly, [[-.9, -.15], [.1, -.17], [.5, -.17], [.6, 0], [-.9, 0]], .25);
+        slab(g, poly, [[.16, -.12], [.54, -.12], [.6, -.35], [.74, -.98], [.36, -.98]], .26, .04);
+        for (let i = 0; i < 7; i++) for (const s of [-1, 1]) box(g, black, .012, .03, .24, s * .132, -.32 - i * .085, .42 + i * .02);
+        const q = add(g, new T.TorusGeometry(.15, .025, 8, 20), poly, 0, -.27, .02); q.rotation.y = Math.PI / 2;
+        box(g, steel, .04, .17, .04, 0, -.26, .05);
+        slab(mag, dark, [[-.13, .42], [.13, .42], [.13, -.46], [-.13, -.46]], .17); box(mag, black, .23, .07, .36, 0, -.48, 0);
+        for (let i = 0; i < 5; i++) box(mag, lit, .18, .03, .04, 0, .22 - i * .13, .1);
+      } },
+    { // ປືນກົນ
+      pos: V(.1, -.74, -2.5), down: V(0, -1, -.08), magAt: V(0, -.5, -.42), slideBy: .34, rackAt: V(-.2, .1, .1), hold: V(0, -.14, -1.2), muzzle: V(0, .06, -2.1),
+      make(g, slide, mag, lit) {
+        slab(g, dark, [[-.8, -.2], [.62, -.2], [.66, .1], [.6, .22], [-.8, .22]], .3, .03);
+        slab(g, poly, [[-1.7, -.12], [-.8, -.17], [-.8, .2], [-1.7, .17]], .29, .05);
+        for (let i = 0; i < 5; i++) for (const s of [-1, 1]) box(g, black, .02, .07, .11, s * .145, .03, -1.58 + i * .16);
+        tube(g, steel, .05, .5, 0, .06, -1.9); tube(g, black, .075, .2, 0, .06, -2.02);
+        for (let i = 0; i < 18; i++) box(g, black, .14, .035, .05, 0, .24, .5 - i * .12);
+        slab(g, poly, [[.28, -.15], [.55, -.15], [.74, -.8], [.46, -.8]], .22, .04);
+        slab(g, poly, [[.62, -.08], [.95, -.14], [.95, .16], [.62, .16]], .2, .03);
+        const q = add(g, new T.TorusGeometry(.13, .022, 8, 20), poly, 0, -.27, .13); q.rotation.y = Math.PI / 2;
+        // ກ້ອງເລັງ
+        box(g, black, .2, .07, .34, 0, .28, .05); const f = add(g, new T.TorusGeometry(.13, .026, 10, 28), black, 0, .44, .05); f.scale.z = 4;
+        add(g, new T.CircleGeometry(.12, 24), new T.MeshBasicMaterial({ color: lit.color, transparent: true, opacity: .16, side: 2 }), 0, .44, .03);
+        for (const s of [-1, 1]) box(g, lit, .01, .03, .7, s * .156, .12, -.35);
+        box(g, black, .02, .12, .34, .155, .05, -.25);
+        box(slide, steel, .16, .06, .09, -.2, .1, .1); box(slide, steel, .03, .05, .4, -.16, .1, -.05);
+        slab(mag, dark, [[-.15, .42], [.15, .42], [.12, 0], [.02, -.46], [-.27, -.4], [-.17, 0]], .2);
+        for (let i = 0; i < 4; i++) for (const s of [-1, 1]) box(mag, black, .012, .03, .22, s * .104, .16 - i * .13, -.02 - i * .02);
+        box(mag, lit, .05, .1, .012, 0, -.2, .1);
+      } },
+    { // ສະໄນເປີ
+      pos: V(.1, -.86, -2.6), down: V(0, -1, 0), magAt: V(0, -.38, -.4), slideBy: .42, rackAt: V(-.24, .08, .3), hold: V(0, -.16, -1.1), muzzle: V(0, .08, -2.9),
+      make(g, slide, mag, lit) {
+        slab(g, poly, [[-1.5, -.16], [.2, -.2], [.95, -.28], [.95, .1], [.5, .06], [-1.5, .04]], .28, .05);
+        slab(g, dark, [[-.8, 0], [.55, 0], [.55, .2], [-.8, .2]], .22, .04);
+        tube(g, steel, .065, 2.1, 0, .08, -1.8); tube(g, black, .1, .28, 0, .08, -2.8);
+        slab(g, poly, [[.26, -.2], [.52, -.2], [.68, -.8], [.42, -.8]], .22, .04);
+        const q = add(g, new T.TorusGeometry(.13, .022, 8, 20), dark, 0, -.3, .1); q.rotation.y = Math.PI / 2;
+        // ກ້ອງສ່ອງ
+        tube(g, black, .1, 1.1, 0, .44, -.1); tube(g, black, .17, .3, 0, .44, -.7, .11); tube(g, black, .15, .26, 0, .44, .42, .15);
+        add(g, new T.CircleGeometry(.125, 28), mat(new T.Color(lit.color).multiplyScalar(.22), .4, .12), 0, .44, .556);
+        for (const z of [-.4, .15]) box(g, steel, .14, .2, .1, 0, .28, z);
+        add(g, new T.CylinderGeometry(.06, .06, .1, 14), steel, 0, .57, -.1);
+        for (const s of [-1, 1]) box(g, lit, .01, .03, .9, s * .143, -.06, -.75);
+        tube(slide, steel, .07, .4, 0, .12, .42); limb(slide, steel, .03, [-.06, .12, .32], [-.2, .08, .32]); add(slide, new T.SphereGeometry(.06, 14, 12), black, -.24, .07, .32);
+        slab(mag, dark, [[-.2, .3], [.2, .3], [.2, -.2], [-.2, -.2]], .18); box(mag, black, .2, .05, .44, 0, -.21, 0); box(mag, lit, .08, .04, .012, 0, -.06, .206);
+      } },
+  ];
+  const models = defs.map((d, i) => {
+    const root = new T.Group(), slide = new T.Group(), mag = new T.Group(), old = new T.Group(), lit = glow(new T.Color(GUNS[i].color));
+    root.rotation.order = "YXZ"; d.make(root, slide, mag, lit); d.make(new T.Group(), new T.Group(), old, lit);
+    const right = hand(1, [.75, -1.1, 1.5]), left = hand(-1, [-.95, -1.3, .95]);
+    right.position.copy(i ? V(0, -.48, .5) : V(0, -.45, .46)); right.rotation.x = -.2;
+    root.add(slide, mag, old, right, left); root.visible = false; scene.add(root);
+    const tilt = Math.atan2(-d.down.z, -d.down.y) * (i == 0 ? 1 : 0);
+    return { ...d, root, slide, mag, old, left, tilt };
+  });
+
+  // ຄ່າຕາມເວລາ: k(t, [ເວລາ, ຄ່າ], ...) ເຄື່ອນໄຫວນຸ່ມນວນລະຫວ່າງຈຸດ
+  const k = (t, ...f) => {
+    if (t <= f[0][0]) return f[0][1];
+    for (let i = 1; i < f.length; i++) if (t < f[i][0]) { const u = (t - f[i - 1][0]) / (f[i][0] - f[i - 1][0]); return f[i - 1][1] + (f[i][1] - f[i - 1][1]) * u * u * (3 - 2 * u); }
+    return f.at(-1)[1];
+  };
+  const tip = new T.Vector3(), P = new T.Vector3();
+  return {
+    canvas: R.domElement, tip,
+    // t: 0..1 ຂອງການໂຫຼດ, ຫຼື -1 ຖ້າບໍ່ໄດ້ໂຫຼດ; shot: ms ຫຼັງຍິງ
+    draw(i, t, shot, empty, now) {
+      models.forEach((m, j) => m.root.visible = i == j);
+      const m = models[i], on = t >= 0, c = on ? t : 0;
+      const pose = k(c, [0, 0], [.13, 1], [.88, 1], [1, 0]);
+      const jolt = k(c, [.585, 0], [.61, 1], [.68, 0]), pull = k(c, [.76, 0], [.83, 1], [.86, 1], [.885, 0]);
+      const kick = Math.max(0, 1 - shot / (i == 2 ? 420 : 130)) * (i == 2 ? 1.8 : 1), sway = Math.sin(now / 900) * .008;
+      m.root.position.set(m.pos.x - pose * .05, m.pos.y + sway + pose * (i ? .56 : 1) + jolt * .07, m.pos.z - pose * (i ? .6 : .85) + kick * .1 + pull * .06);
+      m.root.rotation.set(.07 + kick * .07 + pose * .3 + jolt * .06, .045 - pose * (i ? .85 : .98) + pull * .05, -pose * .3 + jolt * .05);
+      // ປືນສັ້ນລູກໝົດ: ຝາເລື່ອນຄ້າງຢູ່ຫຼັງ ຈົນກວ່າຈະດຶງປ່ອຍ
+      const locked = i == 0 && empty && (!on || c < .86) ? .75 : 0;
+      const cycle = i == 2 ? 0 : Math.max(0, 1 - Math.abs(shot - 35) / 35) * .85;
+      m.slide.position.z = m.slideBy * Math.max(locked, cycle, pull);
+      // ແມັກເກົ່າຕົກລົງຕາມແຮງໂນ້ມຖ່ວງ
+      const f = Math.max(0, c - .13) / .2;
+      m.old.visible = !on || f < 1.6;
+      m.old.position.copy(m.magAt).addScaledVector(m.down, on ? f * f * 1.7 + f * .25 : 0);
+      m.old.rotation.set(m.tilt + f * f * .5, 0, f * f * .35);
+      // ແມັກໃໝ່ມາກັບມືຊ້າຍ
+      const off = k(c, [.3, 2.3], [.48, .62], [.53, .56], [.6, 0]);
+      m.mag.visible = on && c > .3;
+      m.mag.position.copy(m.magAt).addScaledVector(m.down, off); m.mag.position.z += k(c, [.3, .5], [.5, 0]); m.mag.rotation.set(m.tilt + k(c, [.3, .5], [.5, 0]), 0, 0);
+      const L = m.left.position, low = i == 2 ? .1 : .3;
+      if (!on || c < .3) L.copy(m.hold).lerp(P.copy(m.magAt).addScaledVector(m.down, 2.3 + low), k(c, [.06, 0], [.28, 1]));
+      else if (c < .64) L.copy(m.mag.position).addScaledVector(m.down, low);
+      else if (c < .76) L.copy(m.magAt).addScaledVector(m.down, low).lerp(P.copy(m.rackAt), k(c, [.64, 0], [.75, 1])), L.x -= Math.sin((c - .64) / .12 * Math.PI) * .4;
+      else if (c < .86) { L.copy(m.rackAt); L.z += m.slide.position.z; }
+      else L.copy(m.rackAt).lerp(m.hold, k(c, [.88, 0], [1, 1])), L.z += k(c, [.86, m.slideBy], [.93, 0]), L.x -= Math.sin((c - .86) / .14 * Math.PI) * .3;
+      m.left.rotation.set(on ? k(c, [0, -.2], [.28, .2], [.64, .2], [.75, -.3], [.88, -.3], [1, -.2]) : -.2, 0, i && (!on || c < .1 || c > .95) ? .5 : 0);
+      R.render(scene, eye);
+      m.root.localToWorld(tip.copy(m.muzzle)).project(eye);
+    },
+  };
+}
+function drawGun(cx, bottom, size, now) { // ຄືນຄ່າຕຳແໜ່ງປາຍປືນ
+  const t = reloadStart ? Math.min(1, (now - reloadStart) / GUNS[cur].reload) : -1;
+  gun3d.draw(cur, t, lastShot ? now - lastShot : 9999, ammo[cur] == 0, now);
+  g.drawImage(gun3d.canvas, cx - size * 1.1, bottom - size, size * 2.2, size);
+  return [cx + gun3d.tip.x * size * 1.1, bottom - size / 2 - gun3d.tip.y * size / 2];
+}
+// ສຽງກົນໄກ ຕາມຈັງຫວະຂອງການເຄື່ອນໄຫວ
+function clack(freq, dur, vol, delay = 0) {
+  if (!ac) return;
+  const n = Math.ceil(ac.sampleRate * dur), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), v = ac.createGain();
+  s.buffer = b; f.type = "bandpass"; f.frequency.value = freq; f.Q.value = 1.4; v.gain.value = vol;
+  s.connect(f).connect(v).connect(ac.destination); s.start(ac.currentTime + delay);
+}
+const CUES = [
+  [.12, () => { clack(2600, .05, .7); clack(900, .16, .35, .04); }],            // ປົດແມັກ
+  [.52, () => clack(1300, .1, .35)],                                             // ແມັກເຂົ້າຊ່ອງ
+  [.6, () => { clack(420, .12, 1.4); clack(2200, .05, .8); navigator.vibrate?.(30); }], // ຕົບແມັກເຂົ້າ
+  [.77, () => clack(1700, .14, .6)],                                             // ດຶງຝາເລື່ອນ
+  [.88, () => { clack(700, .1, 1.3); clack(3000, .05, .9); navigator.vibrate?.(20); }], // ປ່ອຍຝາເລື່ອນ
+];
+let cue = 0;
+loadGuns().then(x => { gun3d = x; $("gun").hidden = true; }).catch(e => console.error(e)); // ໂຫຼດບໍ່ໄດ້ ກໍໃຊ້ຮູບແບບເກົ່າ
 
 // ===== ກວດວ່າຈຸດກາງຈໍຖືກຄົນບໍ່ =====
 const LIMBS = [[11,13],[13,15],[12,14],[14,16],[23,25],[25,27],[24,26],[26,28]];
@@ -240,10 +430,9 @@ function shoot() {
 }
 function reload() {
   if (!playing || reloadStart || ammo[cur] == GUNS[cur].mag) return;
-  reloadStart = performance.now();
+  reloadStart = performance.now(); cue = 0;
   setAim(false);
   $("gun").classList.add("load");
-  tone(300, 180, .08, "square", .12);
   ui();
 }
 function pick(i) {
@@ -273,7 +462,7 @@ function begin() {
   hp = MAX_HP; ammo = GUNS.map(x => x.mag); shots = hits = 0; t0 = performance.now();
   reloadStart = 0; holding = false; beams = []; pops = []; pan = 0; lastShot = 0;
   $("menu").hidden = $("end").hidden = $("ready").hidden = true;
-  $("hud").hidden = $("gun").hidden = vr; $("vrx").hidden = !vr;
+  $("hud").hidden = vr; $("gun").hidden = vr || !!gun3d; $("vrx").hidden = !vr;
   if (vr) cam.hidden = mode != "cam", room.hidden = true;
   cam.style.opacity = vr ? 0 : 1; wonAt = 0; yaw0 = null; dwell = 0;
   document.activeElement?.blur();
@@ -422,22 +611,26 @@ function frame(now) {
   $("gun").style.visibility = playing ? "" : "hidden";
   if (playing) { tick(t); }
   if (vr && $("ready").hidden) return drawVR(W, H, performance.now());
-  if (playing) overlay(W, H, 1, H - $("gun").offsetHeight * .78, performance.now());
+  if (!playing) return;
+  const n = performance.now();
+  overlay(W, H, 1, gun3d ? drawGun(W / 2, H, Math.min(H, W * 1.5), n) : [W / 2, H - $("gun").offsetHeight * .78], n);
 }
 function tick(now) {
 
+  while (reloadStart && cue < CUES.length && now - reloadStart >= CUES[cue][0] * GUNS[cur].reload) CUES[cue++][1]();
   if (reloadStart && now - reloadStart >= GUNS[cur].reload) {
     reloadStart = 0; ammo[cur] = GUNS[cur].mag; $("gun").classList.remove("load");
-    tone(250, 600, .1, "square", .14); ui();
+    ui();
   }
   if (holding && GUNS[cur].auto) shoot();
   if (vr && opt.auto) {
     if (!onTarget()) dwell = 0;
     else { dwell ||= now; if (now - dwell > 350) { dwell = now; shoot(); } }
   }
-  say(reloadStart ? "ກຳລັງໂຫຼດລູກ..." : now - seenAt > 1500 ? "ບໍ່ພົບຄົນໃນກ້ອງ" : mode == "demo" && now - t0 < 4000 ? (vr ? "ຫັນຫົວເພື່ອເລັງ" : "ລາກຈໍເພື່ອຫັນເປົ້າ") : "");
+  say(reloadStart ? (gun3d ? "" : "ກຳລັງໂຫຼດລູກ...") : now - seenAt > 1500 ? "ບໍ່ພົບຄົນໃນກ້ອງ" : mode == "demo" && now - t0 < 4000 ? (vr ? "ຫັນຫົວເພື່ອເລັງ" : "ລາກຈໍເພື່ອຫັນເປົ້າ") : "");
 }
 // ແຕ້ມພາບສອງຕາສຳລັບແວ່ນ VR
+let vrTip = [0, 0];
 function drawVR(W, H, now) {
   g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
   if (H > W) { g.fillStyle = "#fff"; g.textAlign = "center"; g.font = '800 22px "Noto Sans Lao",sans-serif'; g.fillText("ຫັນໂທລະສັບເປັນແນວນອນ", W / 2, H / 2); return; }
@@ -458,9 +651,14 @@ function drawVR(W, H, now) {
       g.font = font(.11); g.fillText("ຊະນະແລ້ວ!", w / 2, H * .46);
       g.font = font(.05); g.fillText("ກົດຍິງເພື່ອຫຼິ້ນອີກ", w / 2, H * .58);
     } else {
-      const kick = Math.max(0, 1 - (now - lastShot) / 130) * u * .03, down = reloadStart ? gh * .45 : 0;
-      g.drawImage(gunImg, w / 2 - gw / 2, bottom - gh + kick + down, gw, gh);
-      overlay(w, H, v, bottom - gh * .78, now);
+      let muzzle = [w / 2, bottom - gh * .78];
+      g.shadowBlur = 0;
+      if (gun3d) { if (!e) vrTip = drawGun(w / 2, H / 2 + u / 2, u, now); else g.drawImage(gun3d.canvas, w / 2 - u * 1.1, H / 2 - u / 2, u * 2.2, u); muzzle = vrTip; }
+      else {
+        const kick = Math.max(0, 1 - (now - lastShot) / 130) * u * .03, down = reloadStart ? gh * .45 : 0;
+        g.drawImage(gunImg, w / 2 - gw / 2, bottom - gh + kick + down, gw, gh);
+      }
+      overlay(w, H, v, muzzle, now);
       g.shadowBlur = 4; g.textAlign = "center";
       // ວາງຂໍ້ມູນໃກ້ກາງຈໍ ເພາະຂອບແວ່ນເບິ່ງບໍ່ຊັດ
       const bw = u * .42, x = w / 2 - bw / 2, y = H / 2 - u * .31;
@@ -490,14 +688,14 @@ function overlay(W, H, v, muzzle, now) {
   // ລຳແສງ
   beams = beams.filter(b => now - b.t < 110);
   for (const b of beams) {
-    g.globalAlpha = 1 - (now - b.t) / 110; const y = muzzle;
-    g.fillStyle = b.color; g.beginPath(); g.moveTo(cx - 9, y); g.lineTo(cx + 9, y); g.lineTo(cx + 1, cy); g.lineTo(cx - 1, cy); g.fill();
-    g.beginPath(); g.arc(cx, y, 20, 0, 7); g.fill(); g.globalAlpha = 1;
+    g.globalAlpha = 1 - (now - b.t) / 110; const [mx, y] = muzzle;
+    g.fillStyle = b.color; g.beginPath(); g.moveTo(mx - 7, y); g.lineTo(mx + 7, y); g.lineTo(cx + 1, cy); g.lineTo(cx - 1, cy); g.fill();
+    g.beginPath(); g.arc(mx, y, 18, 0, 7); g.fill(); g.globalAlpha = 1;
   }
   // ເປົ້າເລັງ
   g.strokeStyle = col; g.lineWidth = 3; g.shadowColor = "#000"; g.shadowBlur = 4;
   g.beginPath();
-  for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(cx + i * 9, cy + j * 9); g.lineTo(cx + i * 22, cy + j * 22); }
+  if (!reloadStart) for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(cx + i * 9, cy + j * 9); g.lineTo(cx + i * 22, cy + j * 22); }
   g.stroke(); g.fillStyle = col; g.beginPath(); g.arc(cx, cy, 2.5, 0, 7); g.fill();
   if (reloadStart) {
     g.strokeStyle = GUNS[cur].color; g.lineWidth = 5; g.beginPath();
