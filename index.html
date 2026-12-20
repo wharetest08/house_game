@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="lo">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>AR Laser Tag</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Lao:wght@400;600;800&display=swap">
+<style>
+:root{--c:#39e6ff;--hot:#ff3d6e;--ink:#f3fbff;--pad:max(14px,env(safe-area-inset-left));--padr:max(14px,env(safe-area-inset-right));--bot:max(14px,env(safe-area-inset-bottom));--top:max(12px,env(safe-area-inset-top))}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#071019;color:var(--ink);font:16px/1.5 "Noto Sans Lao",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:none}
+button:focus-visible{outline:3px solid #fff}
+[hidden]{display:none!important}
+#cam,#room,#fx{position:fixed;inset:0;width:100%;height:100%}
+#cam,#room{object-fit:cover;transition:transform .15s}
+#fx{pointer-events:none}
+#gun{position:fixed;left:50%;bottom:-6px;width:min(44vh,52vw);transform:translateX(-50%);pointer-events:none}
+#gun svg{display:block;width:100%}
+#gun.kick{animation:kick .13s}
+#gun.load{transform:translate(-50%,45%) rotate(-14deg);transition:transform .25s}
+@keyframes kick{30%{transform:translate(-50%,7%) scale(1.05)}}
+#hud{position:fixed;inset:0;pointer-events:none}
+#hud button{pointer-events:auto}
+#hp{position:absolute;top:var(--top);left:50%;transform:translateX(-50%);width:min(46vw,340px);text-align:center;font-weight:600;font-size:14px;text-shadow:0 1px 4px #000}
+#hp div{height:12px;background:#0009;border-radius:6px;overflow:hidden}
+#hp i{display:block;height:100%;background:var(--hot);transition:width .2s}
+#msg{position:absolute;top:calc(50% + 44px);left:0;right:0;text-align:center;font-weight:800;font-size:20px;text-shadow:0 2px 6px #000}
+#ammo{position:absolute;right:var(--padr);top:var(--top);font-weight:800;font-size:34px;line-height:1;text-shadow:0 2px 6px #000}
+#ammo small{font-size:17px;opacity:.8}
+#quit{position:absolute;left:var(--pad);top:var(--top);height:44px;padding:0 14px;border-radius:10px;background:#0009}
+#guns{position:absolute;left:var(--pad);bottom:var(--bot);display:grid;gap:8px}
+#guns button{width:104px;height:46px;border-radius:10px;background:#000a;font-weight:600;font-size:14px;border-left:5px solid var(--k)}
+#guns button[aria-pressed=true]{background:var(--k);color:#04121a}
+#act{position:absolute;right:var(--padr);bottom:var(--bot);display:grid;grid-template-columns:64px 96px;gap:10px;align-items:end}
+#act button{border-radius:50%;font-weight:800}
+#reload,#aim{width:64px;height:64px;background:#000a;border:2px solid #fff8!important;font-size:14px}
+#fire{grid-row:span 2;width:96px;height:96px;background:var(--hot);border:5px solid #fff!important;font-size:20px}
+#fire:active{transform:scale(.93)}
+#aim[aria-pressed=true]{background:#fff;color:#04121a}
+.panel{position:fixed;inset:0;overflow:auto;touch-action:pan-y;display:grid;place-content:center;justify-items:center;gap:12px;padding:20px max(20px,env(safe-area-inset-right)) 20px max(20px,env(safe-area-inset-left));text-align:center;background:#071019e8}
+h1{margin:0;font-size:clamp(34px,9vmin,60px);line-height:1.1;font-weight:800}
+.panel p{margin:0;max-width:46ch}
+.panel button{min-height:52px;width:min(80vw,320px);border-radius:12px;font-weight:800;background:#1b3444}
+.panel .go{background:var(--c);color:#04121a}
+#err{color:#ffb3c5;font-weight:600}
+.safe{font-size:14px;opacity:.85}
+.row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.seg{display:flex;background:#12242f;border-radius:12px;padding:4px}
+.seg button{min-height:44px;width:auto;padding:0 18px;background:none}
+.seg button[aria-pressed=true]{background:#f3fbff;color:#04121a}
+#diag{font-size:13px;opacity:.7;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+#set label{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:center;width:min(86vw,420px);min-height:44px;text-align:left}
+#set input[type=range]{width:100%;accent-color:var(--c);touch-action:pan-x}
+#set input[type=checkbox]{width:26px;height:26px;accent-color:var(--c)}
+#binds{display:grid;gap:8px;width:min(86vw,420px)}
+#binds button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;padding:0 14px;font-weight:600}
+#binds button.wait{background:var(--hot)}
+#vrx{position:fixed;top:0;left:50%;transform:translateX(-50%);width:48px;height:44px;background:#0009;border-radius:0 0 12px 12px;font-size:20px;z-index:2}
+#set{align-content:start}
+@media(min-height:431px) and (orientation:landscape),(max-height:430px){#menu .row button{width:min(40vw,290px)}}
+@media(max-height:430px){.panel{align-content:start;gap:8px}h1{font-size:32px}}
+@media(prefers-reduced-motion:reduce){#gun.kick{animation:none}}
+</style>
+</head>
+<body>
+<video id="cam" playsinline muted autoplay hidden></video>
+<canvas id="room" width="1280" height="720" hidden></canvas>
+<div id="gun"></div>
+<canvas id="fx"></canvas>
+
+<div id="hud" hidden>
+  <button id="quit">ອອກ</button>
+  <div id="hp"><span id="hpt"></span><div><i id="hpb"></i></div></div>
+  <div id="ammo"></div>
+  <div id="msg" role="status"></div>
+  <div id="guns"></div>
+  <div id="act">
+    <button id="aim" aria-pressed="false">ເລັງ</button>
+    <button id="fire">ຍິງ</button>
+    <button id="reload">ໂຫຼດ</button>
+  </div>
+</div>
+
+<div id="menu" class="panel">
+  <h1>AR Laser Tag</h1>
+  <p>ຫັນກ້ອງໃສ່ຄູ່ຕໍ່ສູ້ ໃຫ້ເປົ້າເປັນສີແດງ ແລ້ວກົດຍິງ. ຍິງຫົວໄດ້ດາເມຈ 2 ເທົ່າ.</p>
+  <p id="err" role="alert"></p>
+  <p id="diag"></p>
+  <div class="seg"><button id="m2d" aria-pressed="true">ຈໍປົກກະຕິ</button><button id="mvr" aria-pressed="false">ແວ່ນ VR</button></div>
+  <div class="row">
+    <button class="go" id="play">ຫຼິ້ນດ້ວຍກ້ອງ</button>
+    <button id="demo">ຝຶກກັບຫຸ່ນຍົນ (ບໍ່ໃຊ້ກ້ອງ)</button>
+    <button id="cfg">ຕັ້ງຄ່າ VR ແລະ ຣີໂມດ</button>
+  </div>
+  <p class="safe">ຫຼິ້ນໃນບ່ອນປອດໄພ ຫ່າງຈາກຂັ້ນໄດ ແລະ ຖະໜົນ. ວິດີໂອຖືກປະມວນຜົນໃນເຄື່ອງ ບໍ່ຖືກສົ່ງອອກ.</p>
+</div>
+
+<div id="ready" class="panel" hidden>
+  <h1>ພ້ອມແລ້ວ</h1>
+  <p>ຕັ້ງໂທລະສັບແນວນອນ ແລ້ວແຕະຈໍ. ຈາກນັ້ນໃສ່ໂທລະສັບເຂົ້າແວ່ນ ໂດຍໃຫ້ເສັ້ນກາງຈໍກົງກັບກາງແວ່ນ.</p>
+  <p class="safe">ຢືນ ຫຼື ນັ່ງຢູ່ກັບທີ່. ຢ່າຍ່າງ ຫຼື ແລ່ນຕອນໃສ່ແວ່ນ. ຖ້າວິນຫົວໃຫ້ຢຸດທັນທີ.</p>
+  <button class="go" id="go">ແຕະເພື່ອເລີ່ມ</button>
+</div>
+
+<div id="set" class="panel" hidden>
+  <h1>VR ແລະ ຣີໂມດ</h1>
+  <label><span>ຂະໜາດພາບ</span><input type="range" id="view" min="60" max="120"></label>
+  <label><span>ໄລຍະຫ່າງຕາ</span><input type="range" id="ipd" min="-40" max="40"></label>
+  <label><span>ຍິງອັດຕະໂນມັດ ເມື່ອເລັງຖືກ</span><input type="checkbox" id="auto"></label>
+  <p>ແຕະຄຳສັ່ງ ແລ້ວກົດປຸ່ມໃນຣີໂມດທີ່ຢາກໃຊ້.</p>
+  <div id="binds"></div>
+  <p id="last" class="safe">ຍັງບໍ່ໄດ້ຮັບສັນຍານຈາກຣີໂມດ</p>
+  <button class="go" id="done">ບັນທຶກ</button>
+</div>
+
+<button id="vrx" aria-label="ອອກຈາກ VR" hidden>×</button>
+
+<div id="end" class="panel" hidden>
+  <h1>ຊະນະແລ້ວ!</h1>
+  <p id="stats"></p>
+  <button class="go" id="again">ຫຼິ້ນອີກ</button>
+  <button id="home">ກັບໜ້າຫຼັກ</button>
+</div>
+
+<script type="module">
+// ===== ຕັ້ງຄ່າ: ແກ້ຄ່າປືນ ແລະ ເລືອດໄດ້ບ່ອນນີ້ =====
+const MAX_HP = 100;
+const HEAD_MULT = 2;
+const GUNS = [
+  { name: "ປືນສັ້ນ", dmg: 20, mag: 12, rate: 260,  reload: 1200, auto: false, zoom: 1.4, color: "#39e6ff", pitch: 900 },
+  { name: "ປືນກົນ",  dmg: 12, mag: 30, rate: 110,  reload: 2000, auto: true,  zoom: 1.8, color: "#ffd23d", pitch: 620 },
+  { name: "ສະໄນເປີ", dmg: 80, mag: 5,  rate: 1100, reload: 3000, auto: false, zoom: 3.5, color: "#b4ff4a", pitch: 300 },
+];
+const LIB = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0";
+const MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+
+const $ = id => document.getElementById(id);
+const cam = $("cam"), room = $("room"), fx = $("fx"), g = fx.getContext("2d");
+let mode = null, playing = false, landmarker = null, stream = null, session = 0;
+let people = [], seenAt = 0, lastDetect = 0, lastFrame = -1;
+let cur = 0, ammo = [], hp = MAX_HP, lastShot = 0, holding = false, aiming = false;
+let reloadStart = 0, shots = 0, hits = 0, t0 = 0, pan = 0, wake = null;
+let beams = [], pops = [], vr = false, wonAt = 0, dwell = 0, yaw0 = null, text = "";
+
+// ===== ການຕັ້ງຄ່າ VR ແລະ ຣີໂມດ (ຈື່ໄວ້ໃນເຄື່ອງ) =====
+const ACTIONS = { fire: "ຍິງ", reload: "ໂຫຼດລູກ", next: "ປ່ຽນປືນ", aim: "ເລັງ" };
+let opt = { vr: false, view: 100, ipd: 0, auto: false, keys: {
+  fire: ["Enter", "Space", "pad0", "pad5", "pad7"], reload: ["KeyR", "pad2"],
+  next: ["KeyN", "ArrowRight", "pad3", "axis0+"], aim: ["KeyA", "pad1", "pad6"] } };
+try { opt = { ...opt, ...JSON.parse(localStorage.getItem("lasertag") || "{}") }; } catch {}
+const save = () => { try { localStorage.setItem("lasertag", JSON.stringify(opt)); } catch {} };
+
+// ===== ຮູບປືນ sci-fi (ມຸມມອງຈາກດ້ານຫຼັງ) =====
+function gunSVG(i) {
+  const c = GUNS[i].color;
+  const top = [
+    `<path d="M82 62h36l6 78H76z" fill="#2d3f4d"/><path d="M90 50h5v14h-5zM105 50h5v14h-5z" fill="${c}"/>`,
+    `<path d="M74 58h52l10 84H64z" fill="#2d3f4d"/><path d="M62 74h10v60H58zM128 74h10l4 60h-14z" fill="#48606f"/><path d="M84 40h7v20h-7zM109 40h7v20h-7z" fill="${c}"/>`,
+    `<path d="M78 80h44l8 62H70z" fill="#2d3f4d"/><circle cx="100" cy="50" r="34" fill="#1a2731"/><circle cx="100" cy="50" r="25" fill="${c}" opacity=".35"/><circle cx="100" cy="50" r="25" fill="none" stroke="${c}" stroke-width="3"/>`,
+  ][i];
+  return `<svg viewBox="0 0 200 220" aria-hidden="true">${top}
+  <path d="M66 136h68l8 40H58z" fill="#48606f"/><rect x="86" y="${i == 2 ? 100 : 84}" width="28" height="34" rx="5" fill="#101a22"/>
+  <rect x="91" y="${i == 2 ? 105 : 89}" width="18" height="24" rx="3" fill="${c}"/>
+  <path d="M78 170h44l6 50H72z" fill="#1a2731"/>
+  <path d="M70 178c-22 2-34 18-40 42h60v-36zM130 178c22 2 34 18 40 42h-60v-36z" fill="#233542"/>
+  <path d="M64 186q12 4 24 2M136 186q-12 4-24 2" stroke="${c}" stroke-width="3" fill="none"/></svg>`;
+}
+
+const gunImg = new Image();
+
+// ===== ສຽງ (ສ້າງດ້ວຍ Web Audio ບໍ່ຕ້ອງມີໄຟລ໌) =====
+let ac = null;
+function tone(from, to, dur, type = "sawtooth", vol = .18, delay = 0) {
+  if (!ac) return;
+  const t = ac.currentTime + delay, o = ac.createOscillator(), v = ac.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(from, t);
+  o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  v.gain.setValueAtTime(vol, t);
+  v.gain.exponentialRampToValueAtTime(.001, t + dur);
+  o.connect(v).connect(ac.destination);
+  o.start(t); o.stop(t + dur);
+}
+
+// ===== ກວດວ່າຈຸດກາງຈໍຖືກຄົນບໍ່ =====
+const LIMBS = [[11,13],[13,15],[12,14],[14,16],[23,25],[25,27],[24,26],[26,28]];
+function segDist(x, y, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(x - a.x - t * dx, y - a.y - t * dy);
+}
+function shape(p) {
+  const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  const sh = mid(p[11], p[12]), hip = mid(p[23], p[24]);
+  const face = p.slice(0, 11);
+  const head = { x: face.reduce((s, q) => s + q.x, 0) / 11, y: face.reduce((s, q) => s + q.y, 0) / 11 };
+  const width = Math.hypot(p[11].x - p[12].x, p[11].y - p[12].y);
+  // ຖ້າຄົນຫັນຂ້າງ ບ່າຈະແຄບ ຈຶ່ງໃຊ້ຄວາມສູງຂອງລຳຕົວຊ່ວຍ
+  const size = Math.max(width, Math.hypot(sh.x - hip.x, sh.y - hip.y) * .55);
+  return { sh, hip, head, size, r: size * .42 };
+}
+function hitTest(x, y) {
+  if (performance.now() - seenAt > 350) return null;
+  let found = null;
+  for (const p of people) {
+    const s = shape(p);
+    if (Math.hypot(x - s.head.x, y - s.head.y) < s.r) return "head";
+    if (segDist(x, y, s.sh, s.hip) < s.size * .55) found = "body";
+    else if (LIMBS.some(([a, b]) => (p[a].visibility ?? 1) > .5 && (p[b].visibility ?? 1) > .5 && segDist(x, y, p[a], p[b]) < s.size * .16)) found = "body";
+  }
+  return found;
+}
+const source = () => mode == "cam" ? [cam.videoWidth || 1, cam.videoHeight || 1] : [1280, 720];
+const onTarget = () => { const [w, h] = source(); return hitTest(w / 2, h / 2); };
+
+// ===== ຍິງ, ໂຫຼດລູກ, ປ່ຽນປືນ =====
+function shoot() {
+  const gun = GUNS[cur], now = performance.now();
+  if (!playing || reloadStart || now - lastShot < gun.rate) return;
+  if (ammo[cur] <= 0) { holding = false; tone(200, 120, .06, "square", .1); return reload(); }
+  lastShot = now; ammo[cur]--; shots++;
+  tone(gun.pitch, 80, cur == 2 ? .4 : .14);
+  navigator.vibrate?.(25);
+  $("gun").classList.remove("kick"); void $("gun").offsetWidth; $("gun").classList.add("kick");
+  beams.push({ t: now, color: gun.color });
+  const part = onTarget();
+  if (part) {
+    dwell = now;
+    const d = gun.dmg * (part == "head" ? HEAD_MULT : 1);
+    hits++; hp = Math.max(0, hp - d);
+    pops.push({ t: now, text: "-" + d, head: part == "head", dx: (Math.random() - .5) * 60 });
+    tone(1400, 1900, .08, "triangle", .2, .03);
+    // ຂັ້ນຕໍ່ໄປ (ຫຼາຍຄົນ): ສົ່ງ { gun: cur, part } ໄປ server ບ່ອນນີ້
+    if (hp <= 0) return win();
+  }
+  ui();
+  if (ammo[cur] == 0) reload();
+}
+function reload() {
+  if (!playing || reloadStart || ammo[cur] == GUNS[cur].mag) return;
+  reloadStart = performance.now();
+  setAim(false);
+  $("gun").classList.add("load");
+  tone(300, 180, .08, "square", .12);
+  ui();
+}
+function pick(i) {
+  if (i == cur && $("gun").innerHTML) return;
+  cur = i; reloadStart = 0; holding = false; setAim(false);
+  $("gun").classList.remove("load");
+  $("gun").innerHTML = gunSVG(i);
+  gunImg.src = "data:image/svg+xml," + encodeURIComponent(gunSVG(i).replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="440"'));
+  tone(500, 700, .06, "square", .08);
+  ui();
+}
+function setAim(on) {
+  aiming = on;
+  $("aim").setAttribute("aria-pressed", on);
+  cam.style.transform = room.style.transform = on ? `scale(${GUNS[cur].zoom})` : "";
+}
+function say(t) { text = t; if ($("msg").textContent != t) $("msg").textContent = t; }
+function ui() {
+  $("hpt").textContent = `ຄູ່ຕໍ່ສູ້ ${hp}`;
+  $("hpb").style.width = hp / MAX_HP * 100 + "%";
+  $("ammo").innerHTML = `${ammo[cur]}<small> / ${GUNS[cur].mag}</small>`;
+  [...$("guns").children].forEach((b, i) => b.setAttribute("aria-pressed", i == cur));
+}
+
+// ===== ເລີ່ມ / ຈົບເກມ =====
+function begin() {
+  hp = MAX_HP; ammo = GUNS.map(x => x.mag); shots = hits = 0; t0 = performance.now();
+  reloadStart = 0; holding = false; beams = []; pops = []; pan = 0; lastShot = 0;
+  $("menu").hidden = $("end").hidden = $("ready").hidden = true;
+  $("hud").hidden = $("gun").hidden = vr; $("vrx").hidden = !vr;
+  if (vr) cam.hidden = mode != "cam", room.hidden = true;
+  cam.style.opacity = vr ? 0 : 1; wonAt = 0; yaw0 = null; dwell = 0;
+  document.activeElement?.blur();
+  playing = true; $("gun").innerHTML = ""; pick(cur);
+}
+function win() {
+  playing = false; holding = false; setAim(false); ui();
+  [523, 659, 784, 1047].forEach((f, i) => tone(f, f * 1.01, .25, "triangle", .2, i * .13));
+  $("stats").textContent = `ເວລາ ${((performance.now() - t0) / 1000).toFixed(1)} ວິນາທີ, ຍິງ ${shots} ນັດ, ແມ່ນຢຳ ${Math.round(hits / shots * 100)}%`;
+  wonAt = performance.now();
+  if (!vr) { $("hud").hidden = true; $("end").hidden = false; }
+}
+function home() {
+  session++; playing = false; mode = null; people = []; holding = false; setAim(false);
+  stream?.getTracks().forEach(t => t.stop()); stream = null; cam.srcObject = null;
+  wake?.release?.().catch(() => {}); wake = null;
+  cam.hidden = room.hidden = $("hud").hidden = $("end").hidden = $("ready").hidden = $("vrx").hidden = true; vr = false;
+  $("gun").innerHTML = ""; $("menu").hidden = false; $("err").textContent = $("diag").textContent = "";
+  $("play").disabled = false; $("play").textContent = "ຫຼິ້ນດ້ວຍກ້ອງ";
+}
+function unlock() { // ຕ້ອງເອີ້ນຈາກການແຕະຈໍ
+  try { ac ??= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch {}
+}
+// ເຕັມຈໍ: ເອີ້ນຫຼັງໄດ້ກ້ອງແລ້ວເທົ່ານັ້ນ ເພາະອາດໄປບັງໜ້າຕ່າງຂໍອະນຸຍາດກ້ອງ
+function goFull() {
+  try {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.()
+      .then(() => screen.orientation?.lock?.("landscape")).catch(() => {});
+  } catch {}
+}
+function launch() {
+  vr = opt.vr;
+  if (vr) { $("menu").hidden = true; $("ready").hidden = false; }
+  else { begin(); addEventListener("pointerup", goFull, { once: true }); }
+}
+async function openCamera() {
+  const ask = video => navigator.mediaDevices.getUserMedia({ audio: false, video });
+  try { return await ask({ facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }); }
+  catch (e) {
+    if (e.name == "NotAllowedError" || e.name == "SecurityError") throw e;
+    return ask({ facingMode: "environment" });
+  }
+}
+// ບອກສາເຫດທີ່ແທ້ຈິງເມື່ອກ້ອງຖືກປະຕິເສດ
+async function whyBlocked(e) {
+  let state = "?";
+  try { state = (await navigator.permissions.query({ name: "camera" })).state; } catch {}
+  const policy = document.permissionsPolicy || document.featurePolicy;
+  const framed = self !== top || policy?.allowsFeature?.("camera") === false;
+  const inApp = /; wv\)|FBAN|FBAV|Instagram|Line\/|MicroMessenger/i.test(navigator.userAgent);
+  $("diag").textContent = [e.name, e.message, "permission=" + state, framed && "iframe", inApp && "in-app", location.protocol + "//" + location.host].filter(Boolean).join(" | ");
+  if (framed || inApp) return "ໜ້ານີ້ເປີດຢູ່ໃນແອັບອື່ນ ເຊິ່ງບລັອກກ້ອງ. ໃຫ້ເປີດລິ້ງ https:// ໃນ Chrome ຫຼື Safari ໂດຍກົງ.";
+  if (state == "granted") return "ເວັບໄດ້ສິດແລ້ວ ແຕ່ໂທລະສັບຍັງບລັອກ browser. ໄປການຕັ້ງຄ່າໂທລະສັບ > ແອັບ > Chrome > ສິດ > ກ້ອງ > ອະນຸຍາດ.";
+  if (state == "denied") return "ເວັບນີ້ຖືກບລັອກ. ແຕະໄອຄອນຂ້າງຊື່ເວັບ > ສິດ > ກ້ອງ > ອະນຸຍາດ ແລ້ວໂຫຼດໜ້າໃໝ່.";
+  return "ຍັງບໍ່ໄດ້ຮັບອະນຸຍາດກ້ອງ. ກົດຫຼິ້ນອີກຄັ້ງ ແລ້ວເລືອກອະນຸຍາດ.";
+}
+async function loadModel() {
+  if (landmarker) return;
+  const { FilesetResolver, PoseLandmarker } = await import(LIB + "/vision_bundle.mjs");
+  const files = await FilesetResolver.forVisionTasks(LIB + "/wasm");
+  const make = delegate => PoseLandmarker.createFromOptions(files, {
+    baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: "VIDEO", numPoses: 2 });
+  try { landmarker = await make("GPU"); } catch { landmarker = await make("CPU"); }
+}
+async function startCam() {
+  unlock();
+  const me = ++session;
+  $("err").textContent = $("diag").textContent = "";
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    $("err").textContent = "ກ້ອງໃຊ້ໄດ້ສະເພາະລິ້ງ https://. ໃຫ້ເອົາໄຟລ໌ນີ້ຂຶ້ນ hosting ກ່ອນ ຫຼື ລອງຝຶກກັບຫຸ່ນຍົນ.";
+    return;
+  }
+  $("play").disabled = true; $("play").textContent = "ກຳລັງເປີດກ້ອງ...";
+  let step = "cam";
+  try {
+    const s = await openCamera();
+    if (me != session) return s.getTracks().forEach(t => t.stop());
+    stream = s; cam.srcObject = s; cam.hidden = false; await cam.play();
+    step = "model"; $("play").textContent = "ກຳລັງໂຫຼດຕົວກວດຈັບ...";
+    await loadModel();
+    if (me != session) return;
+    mode = "cam"; lastFrame = -1;
+    navigator.wakeLock?.request("screen").then(w => wake = w).catch(() => {});
+    $("play").disabled = false; $("play").textContent = "ຫຼິ້ນດ້ວຍກ້ອງ";
+    launch();
+  } catch (e) {
+    console.error(e);
+    if (me != session) return;
+    home();
+    $("err").textContent = step == "model" ? "ໂຫຼດຕົວກວດຈັບຄົນບໍ່ໄດ້. ກວດອິນເຕີເນັດ ແລ້ວລອງໃໝ່."
+      : /NotAllowed|Security/.test(e.name) ? await whyBlocked(e)
+      : "ເປີດກ້ອງບໍ່ໄດ້. ປິດແອັບອື່ນທີ່ໃຊ້ກ້ອງ ແລ້ວລອງໃໝ່.";
+  }
+}
+function startDemo() {
+  unlock(); session++; mode = "demo"; room.hidden = false; cam.hidden = true;
+  if (opt.vr) try { DeviceOrientationEvent.requestPermission?.().catch(() => {}); } catch {}
+  launch();
+}
+
+// ===== ໂໝດຝຶກ: ຫ້ອງ ແລະ ຫຸ່ນຍົນ =====
+const rc = room.getContext("2d");
+function drawRoom(now) {
+  const t = now / 1000, W = 1280, H = 720, ox = -pan;
+  rc.fillStyle = "#16303f"; rc.fillRect(0, 0, W, H);
+  rc.fillStyle = "#0d1e29"; rc.fillRect(0, 500, W, 220);
+  for (let i = -6; i < 14; i++) { rc.fillStyle = i % 2 ? "#1d4154" : "#1a394a"; rc.fillRect(i * 180 + ox, 60, 172, 430); }
+  rc.strokeStyle = "#2b5a70"; rc.lineWidth = 3;
+  for (let i = -12; i < 22; i++) { rc.beginPath(); rc.moveTo(i * 110 + ox, 500); rc.lineTo((i * 110 - 640) * 2.2 + 640 + ox, 720); rc.stroke(); }
+  const x = 640 + Math.sin(t * .9) * 300 + Math.sin(t * 2.3) * 60 + ox, y = 190 + Math.abs(Math.sin(t * 5)) * 8;
+  const st = Math.sin(t * 5) * 26, P = (a, b) => ({ x: x + a, y: y + b, visibility: 1 });
+  const p = Array.from({ length: 33 }, () => P(0, 0));
+  p[11] = P(48, 70); p[12] = P(-48, 70); p[13] = P(74, 130); p[14] = P(-74, 130); p[15] = P(60, 190); p[16] = P(-60, 190);
+  p[23] = P(30, 215); p[24] = P(-30, 215); p[25] = P(30 + st, 300); p[26] = P(-30 - st, 300); p[27] = P(30 + st * 1.4, 385); p[28] = P(-30 - st * 1.4, 385);
+  const hurt = now - (pops.at(-1)?.t ?? -999) < 110;
+  rc.lineCap = rc.lineJoin = "round"; rc.strokeStyle = hurt ? "#fff" : "#8fa9b8"; rc.lineWidth = 26;
+  for (const [a, b] of LIMBS) { rc.beginPath(); rc.moveTo(p[a].x, p[a].y); rc.lineTo(p[b].x, p[b].y); rc.stroke(); }
+  rc.fillStyle = hurt ? "#fff" : "#e8743b"; rc.beginPath(); rc.roundRect(x - 52, y + 55, 104, 165, 22); rc.fill();
+  rc.fillStyle = "#071019"; rc.beginPath(); rc.arc(x, y + 120, 20, 0, 7); rc.fill();
+  rc.fillStyle = "#39e6ff"; rc.beginPath(); rc.arc(x, y + 120, 12, 0, 7); rc.fill();
+  rc.fillStyle = hurt ? "#fff" : "#c9d8e0"; rc.beginPath(); rc.roundRect(x - 36, y - 36, 72, 72, 20); rc.fill();
+  rc.fillStyle = "#071019"; rc.beginPath(); rc.roundRect(x - 27, y - 14, 54, 24, 10); rc.fill();
+  rc.fillStyle = "#39e6ff"; rc.fillRect(x - 16, y - 6, 8, 8); rc.fillRect(x + 8, y - 6, 8, 8);
+  people = [p]; seenAt = now;
+}
+
+// ===== ຮອບວຽກຫຼັກ =====
+function detect(now) {
+  if (!landmarker || cam.readyState < 2 || cam.currentTime == lastFrame || now - lastDetect < 55) return;
+  lastFrame = cam.currentTime; lastDetect = now;
+  try {
+    const res = landmarker.detectForVideo(cam, now), [w, h] = source();
+    people = res.landmarks.map(p => p.map(q => ({ x: q.x * w, y: q.y * h, visibility: q.visibility })));
+    if (people.length) seenAt = performance.now();
+  } catch (e) { console.error(e); }
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  pollPads();
+  const W = innerWidth, H = innerHeight, d = Math.min(devicePixelRatio || 1, 2);
+  if (fx.width != Math.round(W * d) || fx.height != Math.round(H * d)) { fx.width = Math.round(W * d); fx.height = Math.round(H * d); }
+  g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H);
+  if (!mode) return;
+  if (mode == "demo") drawRoom(now); else if (playing) detect(now);
+  const t = performance.now();
+  $("gun").style.visibility = playing ? "" : "hidden";
+  if (playing) { tick(t); }
+  if (vr && $("ready").hidden) return drawVR(W, H, performance.now());
+  if (playing) overlay(W, H, 1, H - $("gun").offsetHeight * .78, performance.now());
+}
+function tick(now) {
+
+  if (reloadStart && now - reloadStart >= GUNS[cur].reload) {
+    reloadStart = 0; ammo[cur] = GUNS[cur].mag; $("gun").classList.remove("load");
+    tone(250, 600, .1, "square", .14); ui();
+  }
+  if (holding && GUNS[cur].auto) shoot();
+  if (vr && opt.auto) {
+    if (!onTarget()) dwell = 0;
+    else { dwell ||= now; if (now - dwell > 350) { dwell = now; shoot(); } }
+  }
+  say(reloadStart ? "ກຳລັງໂຫຼດລູກ..." : now - seenAt > 1500 ? "ບໍ່ພົບຄົນໃນກ້ອງ" : mode == "demo" && now - t0 < 4000 ? (vr ? "ຫັນຫົວເພື່ອເລັງ" : "ລາກຈໍເພື່ອຫັນເປົ້າ") : "");
+}
+// ແຕ້ມພາບສອງຕາສຳລັບແວ່ນ VR
+function drawVR(W, H, now) {
+  g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+  if (H > W) { g.fillStyle = "#fff"; g.textAlign = "center"; g.font = '800 22px "Noto Sans Lao",sans-serif'; g.fillText("ຫັນໂທລະສັບເປັນແນວນອນ", W / 2, H / 2); return; }
+  const w = W / 2, v = opt.view / 100, src = mode == "cam" ? cam : room, [sw, sh] = source();
+  const vw = Math.min(w, w * v), vh = Math.min(H, H * v);
+  for (const e of [0, 1]) {
+    g.save();
+    g.beginPath(); g.rect(e * w, 0, w, H); g.clip();
+    g.translate(e * w + w / 2 + (e ? 1 : -1) * opt.ipd, H / 2);
+    g.beginPath(); g.roundRect(-vw / 2, -vh / 2, vw, vh, 26); g.clip();
+    const s = Math.max(w / sw, H / sh) * v * (aiming ? GUNS[cur].zoom : 1);
+    g.drawImage(src, -sw * s / 2, -sh * s / 2, sw * s, sh * s);
+    g.translate(-w / 2, -H / 2);
+    const u = H * v, bottom = H / 2 + vh / 2, gh = u * .42, gw = gh / 1.1, font = k => `800 ${Math.round(u * k)}px "Noto Sans Lao",sans-serif`;
+    g.textAlign = "center"; g.shadowColor = "#000"; g.shadowBlur = 4;
+    if (wonAt) {
+      g.fillStyle = "#071019cc"; g.fillRect(0, 0, w, H); g.fillStyle = "#fff";
+      g.font = font(.11); g.fillText("ຊະນະແລ້ວ!", w / 2, H * .46);
+      g.font = font(.05); g.fillText("ກົດຍິງເພື່ອຫຼິ້ນອີກ", w / 2, H * .58);
+    } else {
+      const kick = Math.max(0, 1 - (now - lastShot) / 130) * u * .03, down = reloadStart ? gh * .45 : 0;
+      g.drawImage(gunImg, w / 2 - gw / 2, bottom - gh + kick + down, gw, gh);
+      overlay(w, H, v, bottom - gh * .78, now);
+      g.shadowBlur = 4; g.textAlign = "center";
+      // ວາງຂໍ້ມູນໃກ້ກາງຈໍ ເພາະຂອບແວ່ນເບິ່ງບໍ່ຊັດ
+      const bw = u * .42, x = w / 2 - bw / 2, y = H / 2 - u * .31;
+      g.fillStyle = "#0009"; g.fillRect(x, y, bw, u * .025);
+      g.fillStyle = "#ff3d6e"; g.fillRect(x, y, bw * hp / MAX_HP, u * .025);
+      g.fillStyle = "#fff"; g.font = font(.05); g.fillText(GUNS[cur].name + "  " + ammo[cur] + "/" + GUNS[cur].mag, w / 2, y - u * .025);
+      g.font = font(.048); g.fillText(text, w / 2, H / 2 + u * .17);
+    }
+    g.restore();
+  }
+}
+function overlay(W, H, v, muzzle, now) {
+  const cx = W / 2, cy = H / 2, part = onTarget(), col = part ? "#ff3d6e" : "#fff";
+  // ກອບອ້ອມຄົນທີ່ກວດພົບ
+  if (now - seenAt < 350) {
+    const [sw, sh] = source(), s = Math.max(W / sw, H / sh) * v * (aiming ? GUNS[cur].zoom : 1);
+    g.strokeStyle = "#39e6ffaa"; g.lineWidth = 2;
+    for (const p of people) {
+      const q = shape(p), xs = p.map(a => a.x), ys = p.map(a => a.y);
+      const m = q.size * .25, x1 = Math.min(...xs) - m, x2 = Math.max(...xs) + m, y1 = Math.min(...ys, q.head.y - q.r), y2 = Math.max(...ys) + m;
+      const X = v => (v - sw / 2) * s + cx, Y = v => (v - sh / 2) * s + cy, L = Math.min(22, (x2 - x1) * s / 4);
+      for (const [a, b, i, j] of [[x1, y1, 1, 1], [x2, y1, -1, 1], [x1, y2, 1, -1], [x2, y2, -1, -1]]) {
+        g.beginPath(); g.moveTo(X(a) + i * L, Y(b)); g.lineTo(X(a), Y(b)); g.lineTo(X(a), Y(b) + j * L); g.stroke();
+      }
+    }
+  }
+  // ລຳແສງ
+  beams = beams.filter(b => now - b.t < 110);
+  for (const b of beams) {
+    g.globalAlpha = 1 - (now - b.t) / 110; const y = muzzle;
+    g.fillStyle = b.color; g.beginPath(); g.moveTo(cx - 9, y); g.lineTo(cx + 9, y); g.lineTo(cx + 1, cy); g.lineTo(cx - 1, cy); g.fill();
+    g.beginPath(); g.arc(cx, y, 20, 0, 7); g.fill(); g.globalAlpha = 1;
+  }
+  // ເປົ້າເລັງ
+  g.strokeStyle = col; g.lineWidth = 3; g.shadowColor = "#000"; g.shadowBlur = 4;
+  g.beginPath();
+  for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(cx + i * 9, cy + j * 9); g.lineTo(cx + i * 22, cy + j * 22); }
+  g.stroke(); g.fillStyle = col; g.beginPath(); g.arc(cx, cy, 2.5, 0, 7); g.fill();
+  if (reloadStart) {
+    g.strokeStyle = GUNS[cur].color; g.lineWidth = 5; g.beginPath();
+    g.arc(cx, cy, 34, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (now - reloadStart) / GUNS[cur].reload); g.stroke();
+  }
+  // ຕົວເລກດາເມຈ
+  pops = pops.filter(p => now - p.t < 800);
+  g.textAlign = "center";
+  for (const p of pops) {
+    const k = (now - p.t) / 800; g.globalAlpha = 1 - k; g.fillStyle = p.head ? "#ffd23d" : "#fff";
+    g.font = `800 ${p.head ? 34 : 26}px "Noto Sans Lao",sans-serif`; g.fillText(p.text, cx + p.dx, cy - 34 - k * 50);
+  }
+  g.globalAlpha = 1; g.shadowBlur = 0;
+}
+
+// ===== ປຸ່ມ =====
+GUNS.forEach((x, i) => {
+  const b = document.createElement("button");
+  b.textContent = x.name; b.style.setProperty("--k", x.color);
+  b.addEventListener("pointerdown", () => pick(i)); $("guns").append(b);
+});
+$("fire").addEventListener("pointerdown", e => { e.preventDefault(); holding = true; shoot(); });
+for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) $("fire").addEventListener(ev, () => holding = false);
+addEventListener("blur", () => holding = false);
+$("reload").addEventListener("pointerdown", reload);
+$("aim").addEventListener("pointerdown", () => { if (!reloadStart) setAim(!aiming); });
+$("play").onclick = startCam; $("demo").onclick = startDemo;
+$("again").onclick = begin; $("home").onclick = home; $("quit").onclick = home;
+let drag = null;
+for (const el of [room]) {
+  el.addEventListener("pointerdown", e => { drag = e.clientX; el.setPointerCapture(e.pointerId); });
+  el.addEventListener("pointermove", e => { if (drag != null) { pan = Math.max(-500, Math.min(500, pan - (e.clientX - drag) * 1.6 / (aiming ? GUNS[cur].zoom : 1))); drag = e.clientX; } });
+  for (const ev of ["pointerup", "pointercancel"]) el.addEventListener(ev, () => drag = null);
+}
+addEventListener("contextmenu", e => e.preventDefault());
+// ===== ຣີໂມດ: ຮັບທັງ keyboard, gamepad ແລະ ການແຕະ/ຄລິກ =====
+let waiting = null;
+function press(code) {
+  if (!$("set").hidden) {
+    $("last").textContent = "ໄດ້ຮັບປຸ່ມ: " + code;
+    if (waiting) {
+      for (const k in opt.keys) opt.keys[k] = opt.keys[k].filter(c => c != code);
+      opt.keys[waiting] = [code]; waiting = null; save(); binds();
+    }
+    return true;
+  }
+  const act = Object.keys(ACTIONS).find(k => opt.keys[k]?.includes(code));
+  if (!act || !(playing || wonAt && vr)) return false;
+  run(act);
+  return true;
+}
+function run(act) {
+  if (wonAt && vr) { if (act == "fire" && performance.now() - wonAt > 1200) begin(); return; }
+  if (act == "fire") { holding = true; shoot(); }
+  if (act == "reload") reload();
+  if (act == "next") pick((cur + 1) % GUNS.length);
+  if (act == "aim" && !reloadStart) setAim(!aiming);
+}
+const release = code => { if (opt.keys.fire.includes(code)) holding = false; };
+const keyId = e => e.code || (e.key && e.key != "Unidentified" ? e.key : "key" + e.keyCode);
+addEventListener("keydown", e => {
+  if (e.repeat) { if (playing) e.preventDefault(); return; }
+  if (press(keyId(e))) e.preventDefault();
+});
+addEventListener("keyup", e => release(keyId(e)));
+const padDown = new Set();
+function pollPads() {
+  for (const p of navigator.getGamepads?.() ?? []) {
+    if (!p) continue;
+    const now = [...p.buttons.map((b, i) => ["pad" + i, b.pressed || b.value > .5]),
+      ...p.axes.slice(0, 2).flatMap((v, i) => [["axis" + i + "+", v > .6], ["axis" + i + "-", v < -.6]])];
+    for (const [c, on] of now) {
+      const id = p.index + c;
+      if (on && !padDown.has(id)) { padDown.add(id); press(c); }
+      else if (!on && padDown.delete(id)) release(c);
+    }
+  }
+}
+// ປຸ່ມເທິງແວ່ນ ຫຼື ຣີໂມດໂໝດເມົ້າ ຈະກາຍເປັນການແຕະຈໍ
+addEventListener("pointerdown", e => { if (vr && $("ready").hidden && (playing || wonAt) && !e.target.closest?.("button")) run("fire"); });
+addEventListener("pointerup", () => { if (vr) holding = false; });
+// ຫັນຫົວໃນໂໝດຝຶກ VR
+addEventListener("deviceorientation", e => {
+  if (!vr || mode != "demo" || e.alpha == null) return;
+  const k = Math.PI / 180, a = e.alpha * k, b = e.beta * k, c = e.gamma * k;
+  const x = -(Math.cos(a) * Math.sin(c) + Math.sin(a) * Math.sin(b) * Math.cos(c));
+  const y = -(Math.sin(a) * Math.sin(c) - Math.cos(a) * Math.sin(b) * Math.cos(c));
+  const yaw = Math.atan2(x, y); yaw0 ??= yaw;
+  const d = Math.atan2(Math.sin(yaw - yaw0), Math.cos(yaw - yaw0));
+  pan = Math.max(-500, Math.min(500, d * 800));
+});
+function binds() {
+  $("binds").innerHTML = "";
+  for (const k in ACTIONS) {
+    const b = document.createElement("button"), l = document.createElement("span"), v = document.createElement("span");
+    l.textContent = ACTIONS[k]; v.textContent = waiting == k ? "ກົດປຸ່ມໃນຣີໂມດ..." : opt.keys[k].join(", ") || "ຍັງບໍ່ໄດ້ຕັ້ງ";
+    b.className = waiting == k ? "wait" : ""; b.append(l, v);
+    b.onclick = () => { waiting = waiting == k ? null : k; binds(); document.activeElement?.blur(); };
+    $("binds").append(b);
+  }
+}
+function setVR(on) { opt.vr = on; save(); $("mvr").setAttribute("aria-pressed", on); $("m2d").setAttribute("aria-pressed", !on); }
+$("mvr").onclick = () => setVR(true); $("m2d").onclick = () => setVR(false); setVR(opt.vr);
+$("cfg").onclick = () => {
+  $("view").value = opt.view; $("ipd").value = opt.ipd; $("auto").checked = opt.auto;
+  waiting = null; binds(); $("menu").hidden = true; $("set").hidden = false; $("set").scrollTop = 0; document.activeElement?.blur();
+};
+$("view").oninput = e => { opt.view = +e.target.value; save(); };
+$("ipd").oninput = e => { opt.ipd = +e.target.value; save(); };
+$("auto").onchange = e => { opt.auto = e.target.checked; save(); };
+$("done").onclick = () => { waiting = null; $("set").hidden = true; $("menu").hidden = false; };
+$("go").onclick = () => { goFull(); begin(); };
+$("vrx").onclick = home;
+// ກັບມາຈາກແອັບອື່ນ: ເປີດກ້ອງຄືນ
+document.addEventListener("visibilitychange", async () => {
+  holding = false;
+  if (document.hidden || mode != "cam") return;
+  const me = session;
+  try {
+    if (stream?.getVideoTracks()[0]?.readyState != "live") {
+      const s = await openCamera();
+      if (me != session) return s.getTracks().forEach(t => t.stop());
+      stream = s; cam.srcObject = s;
+    }
+    await cam.play();
+    navigator.wakeLock?.request("screen").then(w => wake = w).catch(() => {});
+  } catch { if (me == session) { home(); $("err").textContent = "ກ້ອງຢຸດເຮັດວຽກ. ກົດຫຼິ້ນອີກຄັ້ງ."; } }
+});
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
