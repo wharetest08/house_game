@@ -74,6 +74,10 @@ input{font:inherit;user-select:text;-webkit-user-select:text}
 #qr{width:150px;background:#fff;border-radius:10px;overflow:hidden}#qr svg{display:block;width:100%;height:auto}
 .codebox{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:18px}.codebox>div:last-child{display:grid;gap:8px;justify-items:center}
 #lmsg{color:#ffb3c5;font-weight:600}
+#scan{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:20px;overflow:hidden}
+#ring{width:min(42vmin,260px);aspect-ratio:1;border-radius:50%;border:4px solid #fff;box-shadow:0 0 0 100vmax #000a}
+#scan p,#scan .row{position:relative;margin:0}#scan p{background:#000a;padding:6px 12px;border-radius:10px;font-weight:600}
+#scan button{min-height:52px;width:min(38vw,190px);border-radius:12px;font-weight:800;background:#1b3444}#scan .go{background:var(--c);color:#04121a}
 @media(min-height:431px) and (orientation:landscape),(max-height:430px){#menu .row button{width:min(40vw,290px)}}
 @media(max-height:430px){.panel{align-content:start;gap:8px}h1{font-size:32px}}
 @media(prefers-reduced-motion:reduce){#gun.kick{animation:none}}
@@ -119,6 +123,7 @@ input{font:inherit;user-select:text;-webkit-user-select:text}
   <div id="inroom" hidden>
     <div class="codebox"><div id="qr"></div><div><span>ລະຫັດຫ້ອງ</span><div id="code"></div><button id="share" style="width:170px">ສົ່ງລິ້ງໃຫ້ໝູ່</button></div></div>
     <div id="plist" class="plist"></div>
+    <button id="scanb">ສະແກນສີເສື້ອຂອງຂ້ອຍ</button>
     <button class="go" id="start">ເລີ່ມເກມ</button>
     <button class="go" id="rdy">ຂ້ອຍພ້ອມ</button>
   </div>
@@ -131,6 +136,12 @@ input{font:inherit;user-select:text;-webkit-user-select:text}
     <button id="join">ເຂົ້າຫ້ອງ</button>
   </div>
   <button id="lback">ອອກ</button>
+</div>
+
+<div id="scan" hidden>
+  <div id="ring"></div>
+  <p id="stext"></p>
+  <div class="row"><button class="go" id="snap">ສະແກນ</button><button id="scancel">ຍົກເລີກ</button></div>
 </div>
 
 <div id="ready" class="panel" hidden>
@@ -400,7 +411,7 @@ function clack(freq, dur, vol, delay = 0) {
   for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;
   const s = ac.createBufferSource(), f = ac.createBiquadFilter(), v = ac.createGain();
   s.buffer = b; f.type = "bandpass"; f.frequency.value = freq; f.Q.value = 1.4; v.gain.value = vol;
-  s.connect(f).connect(v).connect(ac.destination); s.start(ac.currentTime + delay);
+  s.connect(f).connect(v).connect(sfx()); s.start(ac.currentTime + Math.max(0, delay));
 }
 const CUES = [
   [.12, () => { clack(2600, .05, .7); clack(900, .16, .35, .04); }],            // ປົດແມັກ
@@ -411,6 +422,71 @@ const CUES = [
 ];
 let cue = 0;
 loadGuns().then(x => { gun3d = x; $("gun").hidden = true; }).catch(e => console.error(e)); // ໂຫຼດບໍ່ໄດ້ ກໍໃຊ້ຮູບແບບເກົ່າ
+
+// ===== ສຽງປືນສົມຈິງ: ສຽງແຕກ + ແຮງລະເບີດ + ສຽງທຸ້ມ + ສຽງສະທ້ອນ + ກົນໄກ =====
+const SHOT = [
+  { crack: 3400, body: 2800, decay: .17, thump: [170, 55, .12], vol: 1, drive: 3, verb: .35, mech: "slide" },
+  { crack: 3000, body: 2300, decay: .12, thump: [140, 50, .1], vol: .85, drive: 4, verb: .3, mech: "brass" },
+  { crack: 2200, body: 1600, decay: .5, thump: [110, 30, .35], vol: 1.2, drive: 6, verb: .7, mech: "bolt", echo: true },
+];
+let bus = null, verbIn = null, echoIn = null, noiseBuf = null;
+const curve = Float32Array.from({ length: 1024 }, (_, i) => Math.tanh((i / 511.5 - 1) * 2.5) / Math.tanh(2.5));
+function sfx() {
+  if (!ac) return null;
+  if (bus) return bus;
+  const comp = ac.createDynamicsCompressor();
+  comp.threshold.value = -12; comp.knee.value = 6; comp.ratio.value = 8; comp.attack.value = .001; comp.release.value = .15;
+  comp.connect(ac.destination);
+  bus = ac.createGain(); bus.connect(comp);
+  const sr = ac.sampleRate; noiseBuf = ac.createBuffer(1, sr * 2, sr);
+  const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  // ສຽງກ້ອງ (reverb) ສ້າງເອງ ບໍ່ຕ້ອງມີໄຟລ໌
+  const len = sr * 2.2 | 0, ir = ac.createBuffer(2, len, sr);
+  for (let c = 0; c < 2; c++) { const x = ir.getChannelData(c); for (let i = 0; i < len; i++) { const t = i / sr; x[i] = (Math.random() * 2 - 1) * Math.exp(-t * 3.2) * Math.min(1, t / .012); } }
+  const cv = ac.createConvolver(), lp = ac.createBiquadFilter(), vg = ac.createGain();
+  cv.buffer = ir; lp.type = "lowpass"; lp.frequency.value = 3500; vg.gain.value = .5;
+  verbIn = ac.createGain(); verbIn.connect(lp).connect(cv).connect(vg).connect(comp);
+  // ສຽງກ້ອງໄກ ສຳລັບສະໄນເປີ
+  const dl = ac.createDelay(1), fb = ac.createGain(), el = ac.createBiquadFilter();
+  dl.delayTime.value = .32; fb.gain.value = .3; el.type = "lowpass"; el.frequency.value = 1200;
+  echoIn = ac.createGain(); echoIn.gain.value = .5; echoIn.connect(dl); dl.connect(el).connect(fb).connect(dl); el.connect(comp);
+  return bus;
+}
+function burst(dest, t, type, f0, f1, q, vol, dur) {
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), v = ac.createGain();
+  s.buffer = noiseBuf; s.playbackRate.value = .9 + Math.random() * .2;
+  f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(vol, t + .0008); v.gain.exponentialRampToValueAtTime(.0008, t + dur);
+  s.connect(f).connect(v).connect(dest); s.start(t, Math.random() * 1.5, dur + .05);
+}
+function casing(t, vol) { // ກະບອກລູກຕົກພື້ນ
+  for (let b = 0; b < 3; b++) {
+    const tt = t + b * (.09 - b * .02), f = 4200 + Math.random() * 1400;
+    for (const m of [1, 2.76]) {
+      const o = ac.createOscillator(), v = ac.createGain();
+      o.frequency.value = f * m; v.gain.setValueAtTime(vol * (b ? .5 / b : 1) * (m > 1 ? .4 : 1) * .15, tt);
+      v.gain.exponentialRampToValueAtTime(.0005, tt + .07); o.connect(v).connect(bus); o.start(tt); o.stop(tt + .08);
+    }
+  }
+}
+function gunshot(i) {
+  if (!sfx()) return;
+  const S = SHOT[i], t = ac.currentTime + .005, j = .92 + Math.random() * .16; // ແຕ່ລະນັດຕ່າງກັນໜ້ອຍໜຶ່ງ
+  const pre = ac.createGain(), ws = ac.createWaveShaper(), out = ac.createGain(), send = ac.createGain();
+  pre.gain.value = S.drive; ws.curve = curve; out.gain.value = S.vol * .8; send.gain.value = S.verb;
+  pre.connect(ws).connect(out); out.connect(bus); out.connect(send).connect(verbIn); if (S.echo) out.connect(echoIn);
+  burst(pre, t, "highpass", S.crack * j, S.crack * j, .7, 1, .035);
+  burst(pre, t, "lowpass", S.body * j, 180, .9, .9, S.decay);
+  const o = ac.createOscillator(), v = ac.createGain();
+  o.frequency.setValueAtTime(S.thump[0] * j, t); o.frequency.exponentialRampToValueAtTime(S.thump[1], t + S.thump[2]);
+  v.gain.setValueAtTime(1.2, t); v.gain.exponentialRampToValueAtTime(.001, t + S.thump[2] * 1.4);
+  o.connect(v).connect(pre); o.start(t); o.stop(t + S.thump[2] * 1.5);
+  const at = (f, d, vol, when) => clack(f, d, vol, when - ac.currentTime);
+  if (S.mech == "slide") { at(1900, .05, .35, t + .03); casing(t + .38 + Math.random() * .15, .5); }
+  if (S.mech == "brass" && Math.random() < .6) casing(t + .3 + Math.random() * .25, .3);
+  if (S.mech == "bolt") { at(1600, .09, .5, t + .6); at(2400, .06, .4, t + .78); at(800, .1, .5, t + .95); casing(t + 1.05, .4); }
+}
+function dryFire() { clack(3200, .025, 2.5); clack(1100, .05, 1.2, .01); }
 
 // ===== ກວດວ່າຈຸດກາງຈໍຖືກຄົນບໍ່ =====
 const LIMBS = [[11,13],[13,15],[12,14],[14,16],[23,25],[25,27],[24,26],[26,28]];
@@ -472,9 +548,9 @@ const onTarget = () => { const [w, h] = source(); return hitTest(w / 2, h / 2); 
 function shoot() {
   const gun = GUNS[cur], now = performance.now();
   if (!playing || reloadStart || now - lastShot < gun.rate || multi && (now < goAt || hp <= 0)) return;
-  if (ammo[cur] <= 0) { holding = false; tone(200, 120, .06, "square", .1); return reload(); }
+  if (ammo[cur] <= 0) { holding = false; dryFire(); return reload(); }
   lastShot = now; ammo[cur]--; shots++;
-  tone(gun.pitch, 80, cur == 2 ? .4 : .14);
+  gunshot(cur);
   navigator.vibrate?.(25);
   $("gun").classList.remove("kick"); void $("gun").offsetWidth; $("gun").classList.add("kick");
   beams.push({ t: now, color: gun.color });
@@ -528,7 +604,7 @@ function ui() {
 function begin() {
   hp = MAX_HP; ammo = GUNS.map(x => x.mag); shots = hits = 0; t0 = performance.now();
   reloadStart = 0; holding = false; beams = []; pops = []; pan = 0; lastShot = 0;
-  $("menu").hidden = $("end").hidden = $("ready").hidden = $("lob").hidden = true;
+  $("menu").hidden = $("end").hidden = $("ready").hidden = $("lob").hidden = $("scan").hidden = true;
   $("hud").hidden = vr; $("gun").hidden = vr || !!gun3d; $("vrx").hidden = !vr;
   if (vr) cam.hidden = mode != "cam", room.hidden = true;
   cam.style.opacity = vr ? 0 : 1; wonAt = 0; yaw0 = null; dwell = 0;
@@ -683,44 +759,77 @@ const script = src => scripts[src] ??= new Promise((ok, no) => {
 });
 
 // ----- ຮູ້ວ່າຍິງຖືກໃຜ ຈາກສີເສື້ອ -----
-const eyeC = document.createElement("canvas"); eyeC.width = eyeC.height = 12;
-const ec = eyeC.getContext("2d", { willReadFrequently: true });
-function colorCost(key, h, s, v) {
-  if (key == "white") return s * 1.6 + (1 - v) * .9;
-  if (key == "black") return v * 1.7;
-  const d = Math.abs(h - COLORS[key][2]) % 360;
-  return Math.min(d, 360 - d) / 90 + Math.max(0, .35 - s) * 2.5 + (v < .2 ? .5 : 0);
+// ສີແຕ່ລະອັນໃນລະບົບ Lab (ໃກ້ກັບສາຍຕາຄົນ). ໃຊ້ເມື່ອຜູ້ຫຼິ້ນຍັງບໍ່ໄດ້ສະແກນເສື້ອຕົວຈິງ
+const PRESET = { red: [45, 60, 40], blue: [35, 15, -50], green: [48, -40, 25], yellow: [80, 0, 75], white: [88, 0, 2], black: [18, 0, 0] };
+function toLab(r, g, b) {
+  const f = c => (c /= 255) <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4, R = f(r), G = f(g), B = f(b);
+  const t = v => v > .008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116;
+  const x = t((R * .4124 + G * .3576 + B * .1805) / .95047), y = t(R * .2126 + G * .7152 + B * .0722), z = t((R * .0193 + G * .1192 + B * .9505) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
 }
-function whoIs(p) {
-  const foes = rivals();
-  if (foes.length < 2) return foes[0]?.id ?? null;
-  const [sw, sh] = source(), q = shape(p), w = q.size * .6;
-  const x0 = Math.max(0, Math.min(q.sh.x, q.hip.x) - w / 2), x1 = Math.min(sw, Math.max(q.sh.x, q.hip.x) + w / 2);
-  const y0 = Math.max(0, q.sh.y + (q.hip.y - q.sh.y) * .12), y1 = Math.min(sh, q.sh.y + (q.hip.y - q.sh.y) * .8);
-  if (x1 - x0 < 3 || y1 - y0 < 3) return null;
-  ec.drawImage(cam, x0, y0, x1 - x0, y1 - y0, 0, 0, 12, 12);
-  const d = ec.getImageData(0, 0, 12, 12).data, votes = {};
-  for (let i = 0; i < d.length; i += 4) {
-    const r = d[i] / 255, gr = d[i + 1] / 255, b = d[i + 2] / 255, hi = Math.max(r, gr, b), c = hi - Math.min(r, gr, b);
-    const h = !c ? 0 : (hi == r ? (gr - b) / c % 6 : hi == gr ? (b - r) / c + 2 : (r - gr) / c + 4) * 60;
-    const best = foes.reduce((a, f) => { const k = colorCost(f.color, (h + 360) % 360, c / (hi || 1), hi); return k < a[0] ? [k, f.id] : a; }, [.85, null]); // ບໍ່ຄ້າຍສີຂອງໃຜເລີຍ = ບໍ່ນັບ
-    votes[best[1]] = (votes[best[1]] || 0) + 1;
+const median = v => { v.sort((a, b) => a - b); return v[v.length >> 1]; };
+const labDist = (p, q) => Math.sqrt(.5 * (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2);
+const okLab = v => Array.isArray(v) && v.length == 3 && v.every(Number.isFinite) ? v.map((x, i) => Math.max(i ? -128 : 0, Math.min(i ? 127 : 100, x))) : undefined;
+const refOf = p => p.lab || PRESET[p.color];
+// ເກັບສີສະເພາະ pixel ທີ່ເປັນຕົວຄົນ ໃນລຳຕົວລະຫວ່າງບ່າ ແລະ ແອວ (ບໍ່ເອົາພື້ນຫຼັງ ຫຼື ແຂນ)
+function sampleShirt(p, mask) {
+  const k = small.width / source()[0], P = i => [p[i].x * k, p[i].y * k];
+  const [a, b, c, d] = [P(11), P(12), P(23), P(24)], xs = [a[0], b[0], c[0], d[0]], ys = [a[1], b[1], c[1], d[1]];
+  const x0 = Math.max(0, Math.floor(Math.min(...xs))), y0 = Math.max(0, Math.floor(Math.min(...ys)));
+  const x1 = Math.min(small.width, Math.ceil(Math.max(...xs))), y1 = Math.min(small.height, Math.ceil(Math.max(...ys)));
+  if (x1 - x0 < 4 || y1 - y0 < 4) return null;
+  const img = sctx.getImageData(x0, y0, x1 - x0, y1 - y0).data, W = x1 - x0, H = y1 - y0;
+  let md = null; try { md = mask?.getAsFloat32Array(); } catch {}
+  const px = [];
+  for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) {
+    const u = .18 + .64 * i / 11, v = .12 + .5 * j / 11; // ໜ້າເອິກ: ບໍ່ຄ່ອຍຖືກມື ຫຼື ໂຕະບັງ
+    const tx = a[0] + (b[0] - a[0]) * u, ty = a[1] + (b[1] - a[1]) * u, bx = c[0] + (d[0] - c[0]) * u, by = c[1] + (d[1] - c[1]) * u;
+    const x = tx + (bx - tx) * v | 0, y = ty + (by - ty) * v | 0;
+    if (x < x0 || y < y0 || x >= x1 || y >= y1) continue;
+    if (md && md[Math.min(mask.height - 1, y * mask.height / small.height | 0) * mask.width + Math.min(mask.width - 1, x * mask.width / small.width | 0)] < .6) continue;
+    const o = ((y - y0) * W + x - x0) * 4; px.push(toLab(img[o], img[o + 1], img[o + 2]));
   }
-  const top = Object.entries(votes).sort((a, b) => b[1] - a[1])[0];
-  return top[0] == "null" ? null : top[0];
+  return px.length < 15 ? null : px;
 }
-function trackAim() { // ເອີ້ນຫຼັງກວດຈັບທຸກຄັ້ງ: ໃຊ້ຜົນສ່ວນຫຼາຍຂອງ 5 ພາບຫຼ້າສຸດ
-  const [w, h] = source(), all = people;
-  const p = all.find(q => { people = [q]; return hitTest(w / 2, h / 2); });
-  people = all;
-  if (!p) return void aimed.shift();
-  aimed.push(whoIs(p)); if (aimed.length > 5) aimed.shift();
+function identify(px) { // pixel ແຕ່ລະເມັດໂຫວດໃຫ້ເສື້ອທີ່ໃກ້ທີ່ສຸດ. ສາຍເປ້, ຄໍເສື້ອ ຫຼື ມື ຈະບໍ່ໂຫວດໃຫ້ໃຜ
+  const foes = rivals(), n = {};
+  for (const q of px) {
+    let best = null, d1 = 30, d2 = 999;
+    for (const f of foes) { const d = labDist(q, refOf(f)); if (d < d1) { d2 = d1; d1 = d; best = f.id; } else if (d < d2) d2 = d; }
+    if (best && d2 - d1 > 6) n[best] = (n[best] || 0) + 1;
+  }
+  const top = Object.entries(n).sort((x, y) => y[1] - x[1]);
+  return top.length && top[0][1] >= Math.max(12, px.length * .2) && top[0][1] >= (top[1]?.[1] ?? 0) * 2.5 ? top[0][0] : null;
+}
+function aimedPerson() {
+  const [w, h] = source();
+  if (performance.now() - seenAt > Math.min(700, Math.max(250, gap * 2.5))) return null;
+  return people.find(p => p.solid !== false && (p.age ?? 99) >= MIN_FRAMES && zone(p, w / 2, h / 2)) ?? null;
 }
 function target() {
-  const n = {}; for (const a of aimed) if (a && rivals().some(r => r.id == a)) n[a] = (n[a] || 0) + 1;
-  return Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  const foes = rivals();
+  if (foes.length < 2) return foes[0]?.id ?? null;
+  const p = aimedPerson(); if (!p) return null;
+  const n = {}; for (const v of p.votes ?? []) if (v && foes.some(f => f.id == v)) n[v] = (n[v] || 0) + 1;
+  const top = Object.entries(n).sort((x, y) => y[1] - x[1]);
+  return top.length && top[0][1] >= 2 && top[1]?.[1] != top[0][1] ? top[0][0] : null;
 }
-
+// ສະແກນເສື້ອຂອງຕົນເອງ: ເອົາສີຈາກວົງກາງຈໍ
+const scanC = document.createElement("canvas"); scanC.width = scanC.height = 24;
+const scx = scanC.getContext("2d", { willReadFrequently: true });
+function scanShirt() {
+  const vw = cam.videoWidth, vh = cam.videoHeight; if (!vw) return null;
+  const s = Math.max(innerWidth / vw, innerHeight / vh), r = $("ring").offsetWidth * .4 / s;
+  scx.drawImage(cam, vw / 2 - r, vh / 2 - r, r * 2, r * 2, 0, 0, 24, 24);
+  const d = scx.getImageData(0, 0, 24, 24).data, L = [], A = [], B = [];
+  for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) {
+    if ((x - 11.5) ** 2 + (y - 11.5) ** 2 > 144) continue;
+    const o = (y * 24 + x) * 4, q = toLab(d[o], d[o + 1], d[o + 2]); L.push(q[0]); A.push(q[1]); B.push(q[2]);
+  }
+  const lab = [median(L.slice()), median(A.slice()), median(B.slice())].map(v => Math.round(v));
+  scanShirt.even = L.filter((_, i) => labDist([L[i], A[i], B[i]], lab) < 16).length / L.length; // ສ່ວນທີ່ເປັນສີດຽວກັນ
+  return lab;
+}
 // ----- ກຳມະການ (ຢູ່ໃນເຄື່ອງຜູ້ສ້າງຫ້ອງ) -----
 const clean = s => String(s ?? "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 14) || "ຜູ້ຫຼິ້ນ";
 function cast(m) { for (const c of conns.values()) if (c.open) c.send(m); receive(m); }
@@ -740,6 +849,7 @@ function judge(id, m) {
   }
   if (!p) return;
   if (m.t == "color" && phase != "play") { p.color = freeColor(m.color, id); sync(); }
+  if (m.t == "shirt" && phase != "play" && okLab(m.lab)) { p.lab = okLab(m.lab); sync(); }
   if (m.t == "ready" && phase != "play") { p.ready = !!m.on; sync(); }
   if (m.t == "shoot" && phase == "play") {
     const gun = GUNS[m.gun], to = players.find(x => x.id == m.to), now = performance.now();
@@ -775,7 +885,7 @@ const send = m => host ? judge(me, m) : hostConn?.open && hostConn.send(m);
 function receive(m) {
   if (!m || typeof m != "object") return;
   if (m.t == "state" && Array.isArray(m.players)) {
-    if (!host) { players = m.players.slice(0, MAX_PLAYERS).filter(p => COLORS[p.color]).map(p => ({ ...p, name: clean(p.name), hp: +p.hp || 0 })); phase = m.phase; }
+    if (!host) { players = m.players.slice(0, MAX_PLAYERS).filter(p => COLORS[p.color]).map(p => ({ ...p, name: clean(p.name), hp: +p.hp || 0, lab: okLab(p.lab) })); phase = m.phase; }
     if (mine()) { hp = mine().hp; myReady = mine().ready; }
     if (!$("hud").hidden) ui();
     drawRoomList();
@@ -810,8 +920,9 @@ function multiText(now) {
   if (now < goAt) return `ກະຈາຍຕົວ! ເລີ່ມໃນ ${Math.ceil((goAt - now) / 1000)}`;
   if (hp <= 0) return `ທ່ານຖືກຍິງອອກ. ຍັງເຫຼືອ ${players.filter(p => p.hp > 0).length} ຄົນ`;
   if (now - feedAt < 2500) return feed;
-  const t = onTarget() && players.find(p => p.id == target());
-  return t ? `${t.name}  ${t.hp}` : "";
+  if (!onTarget()) return "";
+  const t = players.find(p => p.id == target());
+  return t ? `${t.name}  ${t.hp}` : "ບໍ່ຮູ້ວ່າແມ່ນໃຜ: ເລັງໃສ່ເສື້ອໃຫ້ຊັດ";
 }
 
 // ----- ໜ້າຫ້ອງ -----
@@ -820,7 +931,7 @@ function list(el, score) {
   for (const p of [...players].sort((a, b) => score ? b.wins - a.wins || b.kills - a.kills : 0)) {
     const r = document.createElement("div"), dot = document.createElement("i"), n = document.createElement("b"), s = document.createElement("span");
     dot.style.background = COLORS[p.color][1]; n.textContent = p.name + (p.id == me ? " (ທ່ານ)" : "");
-    s.textContent = score ? `ຍິງອອກ ${+p.kills || 0}, ຊະນະ ${+p.wins || 0}` : p.boss ? "ຜູ້ສ້າງຫ້ອງ" : p.ready ? "ພ້ອມແລ້ວ" : "ຍັງບໍ່ພ້ອມ";
+    s.textContent = score ? `ຍິງອອກ ${+p.kills || 0}, ຊະນະ ${+p.wins || 0}` : (p.boss ? "ຜູ້ສ້າງຫ້ອງ" : p.ready ? "ພ້ອມແລ້ວ" : "ຍັງບໍ່ພ້ອມ") + (p.lab ? ", ສະແກນເສື້ອແລ້ວ" : players.length > 2 ? ", ຍັງບໍ່ສະແກນເສື້ອ" : "");
     r.append(dot, n, s); el.append(r);
   }
 }
@@ -841,10 +952,11 @@ function drawRoomList() {
   $("code").textContent = roomCode; list($("plist"), false);
   const others = players.filter(p => p.id != me), all = others.length > 0 && others.every(p => p.ready);
   $("start").hidden = !host; $("rdy").hidden = host;
-  $("start").disabled = !all;
-  $("start").textContent = !others.length ? "ລໍຖ້າໝູ່ເຂົ້າຫ້ອງ" : all ? "ເລີ່ມເກມ" : "ລໍຖ້າໝູ່ກົດພ້ອມ";
+  const scan = players.length > 2 && players.some(p => !p.lab);
+  $("start").disabled = !all || scan;
+  $("start").textContent = !others.length ? "ລໍຖ້າໝູ່ເຂົ້າຫ້ອງ" : !all ? "ລໍຖ້າໝູ່ກົດພ້ອມ" : scan ? "ລໍຖ້າທຸກຄົນສະແກນເສື້ອ" : "ເລີ່ມເກມ";
   $("rdy").textContent = myReady ? "ພ້ອມແລ້ວ, ລໍຖ້າເລີ່ມ" : "ຂ້ອຍພ້ອມ";
-  $("cnote").textContent = players.length > 2 ? "3 ຄົນຂຶ້ນໄປ: ໃສ່ເສື້ອຕາມສີທີ່ເລືອກ ເພື່ອໃຫ້ເກມຮູ້ວ່າຍິງຖືກໃຜ." : "ສີເສື້ອຈຳເປັນເມື່ອຫຼິ້ນ 3 ຄົນຂຶ້ນໄປ.";
+  $("cnote").textContent = players.length > 2 ? "3 ຄົນຂຶ້ນໄປ: ທຸກຄົນຕ້ອງໃສ່ເສື້ອສີຕ່າງກັນ ແລະ ກົດສະແກນເສື້ອ ເພື່ອໃຫ້ເກມຮູ້ວ່າຍິງຖືກໃຜ." : "ສີເສື້ອຈຳເປັນເມື່ອຫຼິ້ນ 3 ຄົນຂຶ້ນໄປ.";
 }
 function openLobby() {
   $("menu").hidden = $("end").hidden = true; $("lob").hidden = false; $("lmsg").textContent = "";
@@ -916,10 +1028,23 @@ function drawQR() {
   if (!roomId || !window.qrcode) return;
   const q = qrcode(0, "M"); q.addData(roomLink()); q.make(); $("qr").innerHTML = q.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
 }
+function openScan() { $("lob").hidden = true; $("scan").hidden = false; $("stext").textContent = "ກົ້ມເບິ່ງ ແລ້ວຫັນກ້ອງໃສ່ເສື້ອຂອງທ່ານໃຫ້ເຕັມວົງ"; }
+$("scanb").onclick = openScan;
+$("scancel").onclick = () => { $("scan").hidden = true; $("lob").hidden = false; };
+$("snap").onclick = () => {
+  const lab = scanShirt();
+  if (!lab) return void ($("stext").textContent = "ກ້ອງຍັງບໍ່ພ້ອມ. ລອງໃໝ່.");
+  if (lab[0] < 6) return void ($("stext").textContent = "ມືດເກີນໄປ. ເປີດໄຟ ແລ້ວລອງໃໝ່.");
+  if (scanShirt.even < .55) return void ($("stext").textContent = "ໃນວົງມີຫຼາຍສີປົນກັນ. ຫັນກ້ອງໃກ້ເສື້ອຂຶ້ນ ໃຫ້ວົງມີແຕ່ເສື້ອ.");
+  send({ t: "shirt", lab });
+  const twin = players.find(p => p.id != me && p.lab && labDist(p.lab, lab) < 20);
+  $("scan").hidden = true; $("lob").hidden = false;
+  $("lmsg").textContent = twin ? `ສີເສື້ອຂອງທ່ານຄ້າຍກັບ ${twin.name} ເກີນໄປ. ຄວນປ່ຽນເສື້ອ ແລ້ວສະແກນໃໝ່.` : "ບັນທຶກສີເສື້ອແລ້ວ.";
+};
 $("multi").onclick = openLobby;
 $("make").onclick = () => enter(null);
 $("join").onclick = () => enter($("num").value.trim());
-$("rdy").onclick = () => { goFull(); send({ t: "ready", on: !myReady }); };
+$("rdy").onclick = () => { if (players.length > 2 && !mine()?.lab) return openScan(); goFull(); send({ t: "ready", on: !myReady }); };
 $("start").onclick = () => { goFull(); startRound(); };
 $("lback").onclick = () => { leaveRoom(); home(); };
 $("back").onclick = () => { $("end").hidden = true; wonAt = 0; openLobby(); };
@@ -947,6 +1072,12 @@ function detect(now, force) {
         p.age = (old?.age ?? 0) + 1;
         p.solid = undefined; // undefined = ຍັງບໍ່ກວດ, null = ໃຊ້ mask ບໍ່ໄດ້
         if (zone(p, w / 2, h / 2)) try { p.solid = onSkin(res.segmentationMasks[i]); } catch { p.solid = null; }
+        // ໂຫວດສີເສື້ອຂອງຄົນນີ້ (ຕິດຕາມຄົນລະຄົນ ບໍ່ປົນກັບຄົນທີ່ເລັງກ່ອນໜ້າ)
+        p.votes = old?.votes ?? [];
+        if (multi && p.solid !== false && zone(p, w / 2, h / 2) && rivals().length > 1) {
+          const px = sampleShirt(p, p.solid ? res.segmentationMasks[i] : null);
+          p.votes = [...p.votes, px ? identify(px) : null].slice(-5);
+        }
         return p;
       }).filter(Boolean);
     });
@@ -954,8 +1085,7 @@ function detect(now, force) {
     if (done - lastDone < 2000) gap += (done - lastDone - gap) * .2;
     lastDone = done;
     if (people.length) seenAt = done;
-    if (multi) trackAim();
-  } catch (e) { console.error(e); }
+      } catch (e) { console.error(e); }
 }
 function frame(now) {
   requestAnimationFrame(frame);
