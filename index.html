@@ -63,7 +63,7 @@ input{font:inherit;user-select:text;-webkit-user-select:text}
 .panel button:disabled{opacity:.45}
 #lob input{height:52px;border-radius:12px;border:2px solid #4b6676;background:#0c1a24;color:#fff;padding:0 14px;text-align:center;width:min(80vw,320px)}
 #enter,#inroom{display:grid;justify-items:center;gap:12px}
-#cols{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:440px}
+#cols{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:520px}
 #cols button{width:auto;min-height:44px;padding:0 12px 0 8px;display:flex;align-items:center;gap:7px;font-weight:600}
 #cols button[aria-pressed=true]{background:#f3fbff;color:#04121a}
 #cols i,.plist i{width:24px;height:24px;border-radius:50%;border:2px solid #8fa9b8;flex:none}
@@ -126,7 +126,7 @@ input{font:inherit;user-select:text;-webkit-user-select:text}
     <button class="go" id="start">ເລີ່ມເກມ</button>
     <button class="go" id="rdy">ຂ້ອຍພ້ອມ</button>
   </div>
-  <p id="cnote">ເລືອກສີເສື້ອທີ່ທ່ານໃສ່: ແດງ, ຟ້າ ຫຼື ຂາວ</p>
+  <p id="cnote">ເລືອກສີເສື້ອທີ່ທ່ານໃສ່</p>
   <div id="cols"></div>
   <div id="enter">
     <input id="nick" maxlength="14" placeholder="ຊື່ຂອງທ່ານ" aria-label="ຊື່ຂອງທ່ານ" autocomplete="off">
@@ -531,15 +531,7 @@ function zone(p, x, y) { // ຫົວ, ລຳຕົວ ຫຼື ແຂນຂາ
   if (segDist(x, y, s.sh, s.hip) < s.size * .48 * m) return "body";
   return LIMBS.some(([a, b]) => (p[a].visibility ?? 1) > .6 && (p[b].visibility ?? 1) > .6 && segDist(x, y, p[a], p[b]) < s.size * .14 * m) ? "body" : null;
 }
-function hitTest(x, y) {
-  if (performance.now() - seenAt > Math.min(700, Math.max(250, gap * 2.5))) return null; // ພາບເກົ່າເກີນໄປ
-  for (const p of people) {
-    if (p.solid === false || (p.age ?? 99) < MIN_FRAMES) continue;
-    const z = zone(p, x, y);
-    if (z) return z;
-  }
-  return null;
-}
+function hitTest(x, y) { const p = aimedPerson(); return p ? zone(p, x, y) : null; }
 const source = () => mode == "cam" ? [cam.videoWidth || 1, cam.videoHeight || 1] : [1280, 720];
 const onTarget = () => { const [w, h] = source(); return hitTest(w / 2, h / 2); };
 
@@ -740,7 +732,13 @@ function drawRoom(now) {
 // ສົ່ງສະເພາະຊື່, ສີເສື້ອ, ເລືອດ ແລະ ຜົນການຍິງ. ບໍ່ສົ່ງວິດີໂອ.
 const PEER_OPTS = window.PEER_OPTS || {}; // ໃສ່ { host, port, path } ຖ້າມີ server ຂອງຕົນເອງ
 const PREFIX = "lasertag-house-", MAX_PLAYERS = 3, WAIT = 5000;
-const COLORS = { red: ["ແດງ", "#f0383f"], blue: ["ຟ້າ", "#2f74ff"], white: ["ຂາວ", "#f5f5f5"] };
+// [ຊື່, ສີທີ່ສະແດງ, ມຸມສີ (Lab hue) ຫຼື null ສຳລັບສີຂາວ]
+const COLORS = {
+  red: ["ແດງ", "#e8282f", 38], orange: ["ສົ້ມ", "#ff8a1c", 62], yellow: ["ເຫຼືອງ", "#ffd21f", 92], green: ["ຂຽວ", "#21a84a", 145],
+  blue: ["ຟ້າ", "#2f6bff", 290], purple: ["ມ່ວງ", "#8a3cc8", 320], pink: ["ບົວ", "#ff5fae", 350], white: ["ຂາວ", "#f5f5f5", null] };
+// ສີທີ່ໃກ້ກັນເກີນໄປ ເລືອກພ້ອມກັນບໍ່ໄດ້ (ກ້ອງແຍກບໍ່ອອກ ເມື່ອແສງປ່ຽນ)
+const CLASH = ["red orange", "red pink", "orange yellow", "blue purple", "purple pink"];
+const clash = (a, b) => a == b || CLASH.includes(a + " " + b) || CLASH.includes(b + " " + a);
 let multi = false, peer = null, host = false, me = "", roomId = null, roomCode = "", hostConn = null;
 let players = [], phase = "lobby", goAt = 0, hurtAt = -999, feed = "", feedAt = -9999, myReady = false, lastHostSeen = 0;
 let endTitle = "ຊະນະແລ້ວ!", endHint = "ກົດຍິງເພື່ອຫຼິ້ນອີກ", aimed = [];
@@ -799,32 +797,39 @@ function sampleShirt(p, mask) {
   }
   return px.length < 15 ? null : px;
 }
-// ແຕ່ລະ pixel ເປັນສີແດງ, ຟ້າ, ຂາວ ຫຼື ບໍ່ແມ່ນທັງສາມ (ເຊັ່ນ ສາຍເປ້, ມື, ເງົາ)
-function shirtColor([L, a, b]) {
-  const C = Math.hypot(a, b), h = Math.atan2(b, a) * 180 / Math.PI;
-  if (C > 22 && a > 20 && h > -35 && h < 50) return "red";      // ແດງ ຮອດ ແດງອົມສົ້ມ; ຜິວໜັງມີ a ຕ່ຳກວ່າ
-  if (C > 12 && b < -10 && h > -150 && h < -35) return "blue";  // ຟ້າ ຮອດ ກົມທ່າ
-  if (C < 17 && L > 48) return "white";                          // ຂາວ ລວມທັງຂາວອົມເຫຼືອງຈາກໄຟ ແລະ ຂາວໃນເງົາ
-  return null;
+// ແຕ່ລະ pixel ໂຫວດໃຫ້ສີເສື້ອທີ່ໃກ້ທີ່ສຸດ ໃນບັນດາຜູ້ຫຼິ້ນໃນຫ້ອງ. ສາຍເປ້, ມື, ເງົາ ຈະບໍ່ໂຫວດ
+function shirtColor([L, a, b], keys) {
+  const C = Math.hypot(a, b), h = (Math.atan2(b, a) * 180 / Math.PI + 360) % 360;
+  if (C < 15) return L > 55 && keys.includes("white") ? "white" : null; // ບໍ່ມີສີດຳ: ສັບສົນກັບເງົາ ແລະ ຜົມ
+  let best = null, d1 = 40;
+  for (const k of keys) {
+    const c = COLORS[k][2]; if (c == null) continue;
+    const d = Math.abs((h - c + 540) % 360 - 180);
+    if (d < d1 && C > 18) { d1 = d; best = k; }
+  }
+  return best;
 }
-function identify(px) { // ສີທີ່ມີ pixel ຫຼາຍທີ່ສຸດ ແລະ ຫຼາຍກວ່າສີອື່ນຊັດເຈນ = ເສື້ອຂອງຄົນນັ້ນ
-  const foes = rivals(), n = {};
-  for (const q of px) { const c = shirtColor(q), f = c && foes.find(f => f.color == c); if (f) n[f.id] = (n[f.id] || 0) + 1; }
+// ຄົນອື່ນທັງໝົດໃນຫ້ອງ ລວມທັງຄົນທີ່ຖືກຍິງອອກແລ້ວ ເພື່ອບໍ່ໃຫ້ຍິງຖືກຄົນອອກແລ້ວ ໄປຕັດເລືອດຄົນອື່ນ
+const others = () => players.filter(p => p.id != me);
+function identify(px) {
+  const foes = others(), keys = foes.map(f => f.color), n = {};
+  for (const q of px) { const c = shirtColor(q, keys), f = c && foes.find(f => f.color == c); if (f) n[f.id] = (n[f.id] || 0) + 1; }
   const top = Object.entries(n).sort((x, y) => y[1] - x[1]);
   return top.length && top[0][1] >= Math.max(12, px.length * .2) && top[0][1] >= (top[1]?.[1] ?? 0) * 2.5 ? top[0][0] : null;
 }
+// ຄົນທີ່ເປົ້າຢູ່ເທິງ: ຖ້າຫຼາຍຄົນ ເອົາຄົນທີ່ຮູບຮ່າງຢືນຢັນ ແລະ ໃກ້ເປົ້າທີ່ສຸດ
 function aimedPerson() {
-  const [w, h] = source();
+  const [w, h] = source(), x = w / 2, y = h / 2;
   if (performance.now() - seenAt > Math.min(700, Math.max(250, gap * 2.5))) return null;
-  return people.find(p => p.solid !== false && (p.age ?? 99) >= MIN_FRAMES && zone(p, w / 2, h / 2)) ?? null;
+  const near = p => { const s = shape(p); return Math.min(segDist(x, y, s.sh, s.hip) / s.size, Math.hypot(x - s.head.x, y - s.head.y) / s.size); };
+  return people.filter(p => p.solid !== false && (p.age ?? 99) >= MIN_FRAMES && zone(p, x, y))
+    .sort((p, q) => (q.solid === true) - (p.solid === true) || near(p) - near(q))[0] ?? null;
 }
 function target() {
-  const foes = rivals();
-  if (foes.length < 2) return foes[0]?.id ?? null;
-  const p = aimedPerson(); if (!p) return null;
-  const n = {}; for (const v of p.votes ?? []) if (v && foes.some(f => f.id == v)) n[v] = (n[v] || 0) + 1;
-  const top = Object.entries(n).sort((x, y) => y[1] - x[1]);
-  return top.length && top[0][1] >= 2 && top[1]?.[1] != top[0][1] ? top[0][0] : null;
+  if (players.length < 3) return rivals()[0]?.id ?? null; // 2 ຄົນ: ຄົນທີ່ເຫັນແມ່ນຄູ່ຕໍ່ສູ້
+  const p = aimedPerson(), v = p?.votes ?? [], last = v.at(-1);
+  // ຜົນຂອງພາບລ່າສຸດ ຕ້ອງກົງກັບພາບກ່ອນໜ້າ ຢ່າງໜ້ອຍອີກ 1 ພາບ, ແລະ ຄົນນັ້ນຕ້ອງຍັງບໍ່ອອກ
+  return last && v.filter(x => x == last).length >= 2 && rivals().some(r => r.id == last) ? last : null;
 }
 // ສະແກນເສື້ອຂອງຕົນເອງ: ເອົາສີຈາກວົງກາງຈໍ
 const scanC = document.createElement("canvas"); scanC.width = scanC.height = 24;
@@ -847,8 +852,8 @@ const clean = s => String(s ?? "").replace(/[\u0000-\u001f]/g, "").trim().slice(
 function cast(m) { for (const c of conns.values()) if (c.open) c.send(m); receive(m); }
 const sync = () => cast({ t: "state", phase, players });
 function freeColor(want, id) {
-  const used = players.filter(p => p.id != id).map(p => p.color);
-  return COLORS[want] && !used.includes(want) ? want : Object.keys(COLORS).find(c => !used.includes(c));
+  const used = players.filter(p => p.id != id).map(p => p.color), ok = c => !used.some(u => clash(c, u));
+  return COLORS[want] && ok(want) ? want : Object.keys(COLORS).find(ok);
 }
 function judge(id, m) {
   if (!m || typeof m != "object") return;
@@ -952,7 +957,7 @@ function swatches() {
   for (const k in COLORS) {
     const b = document.createElement("button"), i = document.createElement("i");
     i.style.background = COLORS[k][1]; b.append(i, COLORS[k][0]); b.setAttribute("aria-pressed", (mine()?.color ?? opt.color) == k);
-    b.disabled = players.some(p => p.id != me && p.color == k);
+    b.disabled = players.some(p => p.id != me && clash(p.color, k));
     b.onclick = () => { opt.color = k; save(); if (roomId) send({ t: "color", color: k }); swatches(); };
     $("cols").append(b);
   }
@@ -968,7 +973,7 @@ function drawRoomList() {
   $("start").disabled = !all || scan;
   $("start").textContent = !others.length ? "ລໍຖ້າໝູ່ເຂົ້າຫ້ອງ" : !all ? "ລໍຖ້າໝູ່ກົດພ້ອມ" : scan ? "ລໍຖ້າທຸກຄົນສະແກນເສື້ອ" : "ເລີ່ມເກມ";
   $("rdy").textContent = myReady ? "ພ້ອມແລ້ວ, ລໍຖ້າເລີ່ມ" : "ຂ້ອຍພ້ອມ";
-  $("cnote").textContent = players.length > 2 ? "ຫຼິ້ນ 3 ຄົນ: ໃສ່ເສື້ອສີດຽວທັງໂຕ ຕາມສີທີ່ເລືອກ ເພື່ອໃຫ້ເກມຮູ້ວ່າຍິງຖືກໃຜ." : "ເລືອກສີເສື້ອທີ່ທ່ານໃສ່. ຈຳເປັນເມື່ອມີຄົນທີ 3.";
+  $("cnote").textContent = players.length > 2 ? "ໃສ່ເສື້ອສີດຽວທັງໂຕ ຕາມສີທີ່ເລືອກ. ສີທີ່ຈາງໄວ້ ໃກ້ກັບສີຂອງຄົນອື່ນເກີນໄປ ຈຶ່ງເລືອກບໍ່ໄດ້." : "ເລືອກສີເສື້ອທີ່ທ່ານໃສ່. ຈຳເປັນເມື່ອມີຄົນທີ 3.";
 }
 function openLobby() {
   $("menu").hidden = $("end").hidden = true; $("lob").hidden = false; $("lmsg").textContent = "";
@@ -1075,17 +1080,20 @@ function detect(now, force) {
     if (small.width != sw || small.height != sh) { small.width = sw; small.height = sh; }
     sctx.drawImage(cam, 0, 0, sw, sh);
     landmarker.detectForVideo(small, now, res => {
-      const before = people;
+      const before = people, taken = new Set();
       people = res.landmarks.map((l, i) => {
         const p = l.map(q => ({ x: q.x * w, y: q.y * h, visibility: q.visibility }));
         if (!looksHuman(p, h)) return null;
-        const s = shape(p), old = before.find(q => { const o = shape(q); return Math.hypot(o.head.x - s.head.x, o.head.y - s.head.y) < s.size * 1.5; });
+        // ຈັບຄູ່ກັບຄົນເກົ່າທີ່ໃກ້ທີ່ສຸດ (ຄົນລະຄົນ) ເພື່ອບໍ່ໃຫ້ຜົນສີຂອງຄົນໜຶ່ງໄປຕິດອີກຄົນ
+        const s = shape(p), dist = q => { const o = shape(q); return Math.hypot(o.sh.x - s.sh.x, o.sh.y - s.sh.y) + Math.hypot(o.hip.x - s.hip.x, o.hip.y - s.hip.y); };
+        const old = before.filter(q => !taken.has(q) && dist(q) < s.size * .9).sort((x, y) => dist(x) - dist(y))[0];
+        if (old) taken.add(old);
         p.age = (old?.age ?? 0) + 1;
         p.solid = undefined; // undefined = ຍັງບໍ່ກວດ, null = ໃຊ້ mask ບໍ່ໄດ້
         if (zone(p, w / 2, h / 2)) try { p.solid = onSkin(res.segmentationMasks[i]); } catch { p.solid = null; }
         // ໂຫວດສີເສື້ອຂອງຄົນນີ້ (ຕິດຕາມຄົນລະຄົນ ບໍ່ປົນກັບຄົນທີ່ເລັງກ່ອນໜ້າ)
         p.votes = old?.votes ?? [];
-        if (multi && p.solid !== false && zone(p, w / 2, h / 2) && rivals().length > 1) {
+        if (multi && p.solid !== false && zone(p, w / 2, h / 2) && players.length > 2) {
           const px = sampleShirt(p, p.solid ? res.segmentationMasks[i] : null);
           p.votes = [...p.votes, px ? identify(px) : null].slice(-5);
         }
